@@ -26,7 +26,7 @@ def demos(days):
     return out
 
 def video(slug, nivel_n, nivel, perfil, reglas, days, resumen, progreso, cta):
-    return {"slug": slug, "scenes": [
+    return {"slug": slug + "_v2", "scenes": [
         {"type": "hook2", "title": f"Rutina semanal: *nivel {nivel}*",
          "body": f"Nivel {nivel_n} de 4 · calistenia + gym · con demostración de cada ejercicio"},
         {"type": "text", "kicker": "¿ES TU NIVEL?", "title": perfil[0], "body": perfil[1]},

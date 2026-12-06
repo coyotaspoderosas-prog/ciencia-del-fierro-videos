@@ -1,187 +1,259 @@
-"""Animaciones de muestra de ejercicios: figura en vista lateral (mirando a la derecha).
+"""Animaciones de muestra de ejercicios: figura en vista lateral.
 
-Coordenadas del modelo: x a la derecha, y hacia arriba, suelo en y=0, caja de 700x700.
-Cada ejercicio tiene keyframes (poses) y accesorios. Las rodillas y codos se resuelven
-con cinemática inversa de 2 segmentos.
+Modelo anatómico (2D, plano sagital):
+- El tronco gira alrededor de la cadera con longitud fija (ángulo `t`, grados; 90 = vertical hacia arriba).
+- Brazos y piernas: o bien un extremo anclado (mano `hand` / tobillo `ank`) resuelto con cinemática
+  inversa, o bien ángulos (`sa` brazo, `ea` flexión de codo; `la` muslo, `ka` flexión de rodilla).
+- Restricción anatómica: el codo solo se flexiona en un sentido y la rodilla en el contrario
+  (según `facing`: +1 si la figura, de pie, mira a la derecha; -1 si es su espejo). Nunca hay
+  hiperextensión ni segmentos que cambien de largo. `check_anatomy()` lo verifica.
+Coordenadas del modelo: x derecha, y arriba, suelo en y=0, caja ~700x700.
 """
 import math
 from PIL import ImageDraw
 
-UA, FA, TH, SH = 100, 95, 125, 120   # brazo, antebrazo, muslo, pierna
+UA, FA, TH, SH, TR, FOOT = 100, 95, 125, 120, 150, 34
 HEAD_R = 30
 
 FG = (244, 245, 247)
 FAR = (120, 126, 138)
-ACC = (200, 255, 61)
 EQ = (150, 158, 172)
 EQ_D = (70, 76, 88)
 
 
-def ik(a, c, l1, l2, s):
+def dirv(a):
+    r = math.radians(a)
+    return (math.cos(r), math.sin(r))
+
+
+def add(p, v, k=1.0):
+    return (p[0] + v[0] * k, p[1] + v[1] * k)
+
+
+def cross(u, v):
+    return u[0] * v[1] - u[1] * v[0]
+
+
+def ang(u):
+    return math.degrees(math.atan2(u[1], u[0]))
+
+
+def ik(a, c, l1, l2, want):
+    """Articulación media del segmento a->c. want=+1: flexión antihoraria; -1: horaria.
+    Devuelve (articulación, extremo); si el extremo no se alcanza, el miembro queda recto hacia él."""
     dx, dy = c[0] - a[0], c[1] - a[1]
     d = math.hypot(dx, dy) or 1e-6
-    d2 = min(max(d, abs(l1 - l2) + 1), l1 + l2 - 0.5)
     ux, uy = dx / d, dy / d
+    if d >= l1 + l2:
+        return (a[0] + ux * l1, a[1] + uy * l1), (a[0] + ux * (l1 + l2), a[1] + uy * (l1 + l2))
+    d2 = max(d, abs(l1 - l2) + 1)
     aa = (l1 * l1 - l2 * l2 + d2 * d2) / (2 * d2)
     h = math.sqrt(max(l1 * l1 - aa * aa, 0))
     px, py = a[0] + aa * ux, a[1] + aa * uy
-    return (px + s * h * -uy, py + s * h * ux)
+    best = None
+    for s in (1, -1):
+        j = (px + s * h * -uy, py + s * h * ux)
+        cr = cross((j[0] - a[0], j[1] - a[1]), (c[0] - j[0], c[1] - j[1]))
+        if best is None or cr * want > best[0]:
+            best = (cr * want, j)
+    j = best[1]
+    # extremo recalculado para conservar el largo exacto del segundo segmento
+    vx, vy = c[0] - j[0], c[1] - j[1]
+    vl = math.hypot(vx, vy) or 1
+    return j, (j[0] + vx / vl * l2, j[1] + vy / vl * l2)
 
 
-def lerp(p, q, u):
-    if isinstance(p, (int, float)):
-        return p + (q - p) * u
-    return (p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u)
+def lerp_angle(a, b, u):
+    d = (b - a + 180) % 360 - 180
+    return a + d * u
+
+
+ANGLES = ("t", "sa", "sa2", "la", "la2", "ta")
 
 
 def blend(a, b, u):
     out = {}
-    for k in a:
-        out[k] = lerp(a[k], b[k], u) if (k in b and isinstance(a[k], tuple)) else a[k]
+    for k, v in a.items():
+        if k not in b:
+            out[k] = v
+        elif isinstance(v, tuple):
+            out[k] = (v[0] + (b[k][0] - v[0]) * u, v[1] + (b[k][1] - v[1]) * u)
+        elif k in ANGLES:
+            out[k] = lerp_angle(v, b[k], u)
+        elif isinstance(v, (int, float)):
+            out[k] = v + (b[k] - v) * u
+        else:
+            out[k] = v
     return out
 
 
-def full_pose(p):
-    p = dict(p)
-    p.setdefault("hand2", p["hand"]); p.setdefault("ank2", p["ank"])
-    p.setdefault("kb", 1); p.setdefault("kb2", p["kb"]); p.setdefault("eb", -1); p.setdefault("eb2", p["eb"])
-    p["knee"] = p.get("knee") or ik(p["hip"], p["ank"], TH, SH, p["kb"])
-    p["knee2"] = p.get("knee2") or ik(p["hip"], p["ank2"], TH, SH, p["kb2"])
-    p["elb"] = p.get("elb") or ik(p["sh"], p["hand"], UA, FA, p["eb"])
-    p["elb2"] = p.get("elb2") or ik(p["sh"], p["hand2"], UA, FA, p["eb2"])
-    tdx, tdy = p["sh"][0] - p["hip"][0], p["sh"][1] - p["hip"][1]
-    tl = math.hypot(tdx, tdy) or 1
-    p["head"] = (p["sh"][0] + tdx / tl * 50, p["sh"][1] + tdy / tl * 50)
-    to = p.get("toe_off", (32, -8))
-    p.setdefault("toe", (p["ank"][0] + to[0], p["ank"][1] + to[1]))
-    p.setdefault("toe2", (p["ank2"][0] + to[0], p["ank2"][1] + to[1]))
-    return p
+def solve(p, facing):
+    """Convierte una pose (parámetros) en puntos de articulaciones."""
+    q = {}
+    if "kfix" in p:                       # rodillas apoyadas (p. ej. nórdico)
+        hip = add(p["kfix"], dirv(p["ta"]), TH)
+    else:
+        hip = p["hip"]
+    q["hip"] = hip
+    sh = add(hip, dirv(p["t"]), TR)
+    q["sh"] = sh
+    q["head"] = add(sh, dirv(p["t"] + p.get("hd", 0)), 50)
+    # brazos (codo: flexión antihoraria si facing=+1)
+    for sfx in ("", "2"):
+        hk = "hand" + sfx if ("hand" + sfx) in p else ("hand" if "hand" in p and "sa2" not in p else None)
+        if hk:
+            e, h = ik(sh, p[hk], UA, FA, +facing)
+        else:
+            sa = p.get("sa" + sfx, p.get("sa", -90)); ea = p.get("ea" + sfx, p.get("ea", 0))
+            e = add(sh, dirv(sa), UA); h = add(e, dirv(sa + ea * facing), FA)
+        q["elb" + sfx], q["hand" + sfx] = e, h
+    # piernas (rodilla: flexión horaria si facing=+1)
+    for sfx in ("", "2"):
+        if "kfix" in p:
+            kn = p["kfix"]
+            target = p.get("ank" + sfx, p["ank"])
+            v = (target[0] - kn[0], target[1] - kn[1]); vl = math.hypot(*v) or 1
+            an = (kn[0] + v[0] / vl * SH, kn[1] + v[1] / vl * SH)
+        else:
+            ak = "ank" + sfx if ("ank" + sfx) in p else ("ank" if "ank" in p and "la2" not in p else None)
+            if ak:
+                kn, an = ik(hip, p[ak], TH, SH, -facing)
+            else:
+                la = p.get("la" + sfx, p.get("la", -90)); ka = p.get("ka" + sfx, p.get("ka", 0))
+                kn = add(hip, dirv(la), TH); an = add(kn, dirv(la - ka * facing), SH)
+        q["knee" + sfx], q["ank" + sfx] = kn, an
+        tk = "toe" + sfx
+        if tk in p:
+            q[tk] = p[tk]
+        else:
+            shin = ang((an[0] - kn[0], an[1] - kn[1]))
+            fa = p.get("fa" + sfx, p.get("fa", 90))
+            q[tk] = add(an, dirv(shin + fa * facing), FOOT)
+    return q
 
 
-# ---------------------------------------------------------------- catálogo
 def P(**kw):
     return kw
 
-STAND = dict(ank=(300, 12), hip=(300, 252), sh=(302, 402))
 
+# ---------------------------------------------------------------- catálogo
 EX = {}
 
-EX["sentadilla"] = dict(name="Sentadilla", props=["floor", "barbell_back"], frames=[
-    P(ank=(300, 12), hip=(296, 250), sh=(300, 400), hand=(285, 395), eb=1, elb=(250, 360)),
-    P(ank=(300, 12), hip=(215, 125), sh=(285, 262), hand=(270, 258), eb=1, elb=(232, 222))])
+EX["sentadilla"] = dict(name="Sentadilla", props=["floor", "barbell_hands"], frames=[
+    P(hip=(298, 250), t=88, ank=(300, 12), sa=-62, ea=150),
+    P(hip=(215, 125), t=62, ank=(300, 12), sa=-86, ea=150)])
 
-EX["sentadilla_goblet"] = dict(name="Sentadilla goblet", props=["floor", "db_chest"], frames=[
-    P(ank=(300, 12), hip=(296, 250), sh=(300, 400), hand=(340, 330), eb=1),
-    P(ank=(300, 12), hip=(215, 120), sh=(270, 260), hand=(320, 210), eb=1)])
+EX["sentadilla_goblet"] = dict(name="Sentadilla goblet", props=["floor", "db_hands"], frames=[
+    P(hip=(298, 250), t=88, ank=(300, 12), sa=-72, ea=145),
+    P(hip=(215, 122), t=66, ank=(300, 12), sa=-96, ea=148)])
 
-EX["bulgara"] = dict(name="Sentadilla búlgara", props=["floor", "bench_back"], frames=[
-    P(ank=(380, 12), ank2=(140, 112), toe2=(110, 120), kb2=1, hip=(280, 230), sh=(290, 380), hand=(290, 195)),
-    P(ank=(380, 12), ank2=(140, 112), toe2=(110, 120), kb2=1, hip=(268, 130), sh=(300, 275), hand=(300, 90))])
+EX["bulgara"] = dict(name="Sentadilla búlgara", props=["floor", "bench_back", "db_hands"], frames=[
+    P(hip=(282, 232), t=86, ank=(390, 12), ank2=(140, 112), toe2=(106, 112), sa=-92, ea=8),
+    P(hip=(268, 128), t=80, ank=(390, 12), ank2=(140, 112), toe2=(106, 112), sa=-95, ea=8)])
 
 EX["pistol"] = dict(name="Pistol squat", props=["floor"], frames=[
-    P(ank=(300, 12), ank2=(420, 150), toe2=(445, 165), kb2=1, hip=(298, 250), sh=(300, 400), hand=(420, 330), eb=1),
-    P(ank=(300, 12), ank2=(500, 90), toe2=(525, 105), kb2=1, hip=(225, 95), sh=(300, 225), hand=(460, 220), eb=1)])
+    P(hip=(298, 250), t=88, ank=(300, 12), la2=-35, ka2=0, sa=-10, ea=0),
+    P(hip=(222, 95), t=58, ank=(300, 12), la2=-4, ka2=0, sa=-8, ea=0)])
 
 EX["pmr"] = dict(name="Peso muerto rumano", props=["floor", "barbell_hands"], frames=[
-    P(ank=(300, 12), hip=(298, 250), sh=(304, 400), hand=(310, 212)),
-    P(ank=(300, 12), hip=(225, 232), sh=(366, 284), hand=(370, 96))])
+    P(hip=(298, 250), t=88, ank=(300, 12), sa=-90, ea=0),
+    P(hip=(222, 230), t=20, ank=(300, 12), sa=-90, ea=0)])
 
 EX["peso_muerto"] = dict(name="Peso muerto", props=["floor", "barbell_hands"], frames=[
-    P(ank=(300, 12), hip=(298, 250), sh=(304, 400), hand=(310, 212)),
-    P(ank=(300, 12), hip=(205, 165), sh=(345, 230), hand=(345, 48))])
+    P(hip=(298, 250), t=88, ank=(300, 12), sa=-90, ea=0),
+    P(hip=(205, 162), t=28, ank=(300, 12), sa=-90, ea=0)])
 
 EX["hip_thrust"] = dict(name="Hip thrust", props=["floor", "bench_thrust", "barbell_hip"], frames=[
-    P(sh=(170, 128), hip=(272, 40), ank=(430, 12), kb=1, hand=(272, 70), eb=1),
-    P(sh=(170, 128), hip=(300, 140), ank=(430, 12), kb=1, hand=(300, 168), eb=1)])
+    P(hip=(272, 40), t=139, ank=(430, 12), hand=(272, 72)),
+    P(hip=(300, 140), t=185, ank=(430, 12), hand=(300, 172))])
 
 EX["puente"] = dict(name="Puente de glúteo", props=["floor"], frames=[
-    P(sh=(130, 30), hip=(262, 26), ank=(410, 12), kb=1, hand=(240, 14), eb=1),
-    P(sh=(130, 30), hip=(285, 125), ank=(410, 12), kb=1, hand=(240, 14), eb=1)])
+    P(hip=(262, 26), t=178, ank=(410, 12), sa=-3, ea=0),
+    P(hip=(270, 110), t=212, ank=(410, 12), sa=-3, ea=0)])
 
 EX["nordico"] = dict(name="Curl nórdico", props=["floor", "anchor"], frames=[
-    P(knee=(300, 18), knee2=(300, 18), ank=(180, 18), hip=(302, 143), sh=(305, 293), hand=(345, 250), eb=1, toe_off=(-28, -6)),
-    P(knee=(300, 18), knee2=(300, 18), ank=(180, 18), hip=(406, 82), sh=(530, 160), hand=(575, 110), eb=1, toe_off=(-28, -6))])
+    P(kfix=(300, 18), ta=90, t=90, ank=(180, 18), toe=(170, 46), sa=-60, ea=120),
+    P(kfix=(300, 18), ta=32, t=32, ank=(180, 18), toe=(170, 46), sa=-118, ea=120)])
 
 EX["curl_femoral"] = dict(name="Curl femoral", props=["bench_low"], frames=[
-    P(hip=(300, 130), sh=(450, 136), knee=(180, 126), knee2=(180, 126), ank=(62, 124), toe_off=(-10, -28), hand=(560, 125), eb=1),
-    P(hip=(300, 130), sh=(450, 136), knee=(180, 126), knee2=(180, 126), ank=(190, 245), toe_off=(28, 10), hand=(560, 125), eb=1)])
+    P(hip=(300, 130), t=2, la=180, ka=4, sa=-82, ea=0),
+    P(hip=(300, 130), t=2, la=180, ka=112, sa=-82, ea=0)])
 
 EX["ext_cuadriceps"] = dict(name="Extensión de cuádriceps", props=["seat"], frames=[
-    P(hip=(250, 160), sh=(232, 310), knee=(374, 160), knee2=(374, 160), ank=(380, 40), hand=(270, 150), eb=1),
-    P(hip=(250, 160), sh=(232, 310), knee=(374, 160), knee2=(374, 160), ank=(494, 178), toe_off=(10, 30), hand=(270, 150), eb=1)])
+    P(hip=(250, 160), t=95, la=0, ka=95, sa=-80, ea=25),
+    P(hip=(250, 160), t=95, la=0, ka=5, sa=-80, ea=25)])
 
 EX["prensa"] = dict(name="Prensa de piernas", props=["press_seat", "press_plate"], frames=[
-    P(hip=(200, 120), sh=(80, 228), ank=(298, 205), kb=-1, hand=(215, 140), eb=-1, toe_off=(20, 25)),
-    P(hip=(200, 120), sh=(80, 228), ank=(390, 268), kb=-1, hand=(215, 140), eb=-1, toe_off=(20, 25))])
+    P(hip=(200, 120), t=138, ank=(300, 205), hand=(222, 140), fa=80),
+    P(hip=(200, 120), t=138, ank=(385, 268), hand=(222, 140), fa=80)])
 
 EX["pantorrilla"] = dict(name="Elevación de pantorrilla", props=["step"], frames=[
-    P(ank=(300, 52), toe=(332, 46), toe2=(332, 46), hip=(298, 292), sh=(300, 442), hand=(300, 255)),
-    P(ank=(296, 92), toe=(332, 50), toe2=(332, 50), hip=(296, 332), sh=(298, 482), hand=(298, 295))])
+    P(hip=(300, 279), t=90, ank=(300, 34), toe=(332, 46), sa=-92, ea=5),
+    P(hip=(306, 313), t=90, ank=(306, 68), toe=(332, 46), sa=-92, ea=5)])
 
 EX["lagartija"] = dict(name="Lagartija", props=["floor"], frames=[
-    P(ank=(90, 20), hip=(308, 131), sh=(442, 199), hand=(442, 10), toe_off=(-6, -12), eb=-1),
-    P(ank=(90, 20), hip=(333, 54), sh=(482, 75), hand=(442, 10), toe_off=(-6, -12), eb=-1)])
+    P(hip=(308, 145), t=27, ank=(90, 34), hand=(442, 15), fa=60),
+    P(hip=(333, 64), t=7, ank=(90, 34), hand=(442, 15), fa=60)])
 
 EX["lagartija_deficit"] = dict(name="Lagartija en déficit", props=["floor", "blocks"], frames=[
-    P(ank=(90, 20), hip=(308, 150), sh=(442, 225), hand=(442, 50), toe_off=(-6, -12), eb=-1),
-    P(ank=(90, 20), hip=(333, 64), sh=(482, 82), hand=(442, 50), toe_off=(-6, -12), eb=-1)])
+    P(hip=(302, 156), t=30, ank=(90, 34), hand=(432, 50), fa=60),
+    P(hip=(334, 51), t=4, ank=(90, 34), hand=(432, 50), fa=60)])
 
-EX["press_banca"] = dict(name="Press de banca", props=["floor", "bench_flat", "barbell_hands"], frames=[
-    P(hip=(250, 140), sh=(400, 146), ank=(150, 12), kb=-1, hand=(402, 332), eb=1),
-    P(hip=(250, 140), sh=(400, 146), ank=(150, 12), kb=-1, hand=(410, 182), eb=1)])
+EX["press_banca"] = dict(name="Press de banca", facing=-1, props=["floor", "bench_flat", "barbell_hands"], frames=[
+    P(hip=(250, 140), t=2, ank=(150, 12), hand=(402, 335)),
+    P(hip=(250, 140), t=2, ank=(150, 12), hand=(385, 152))])
 
 EX["press_militar"] = dict(name="Press militar", props=["floor", "barbell_hands"], frames=[
-    P(ank=(300, 12), hip=(298, 252), sh=(300, 402), hand=(338, 408), eb=1),
-    P(ank=(300, 12), hip=(298, 252), sh=(300, 402), hand=(306, 592), eb=1)])
+    P(hip=(298, 252), t=90, ank=(300, 12), hand=(332, 412)),
+    P(hip=(298, 252), t=90, ank=(300, 12), hand=(306, 594))])
 
 EX["fondos"] = dict(name="Fondos", props=["pbars"], frames=[
-    P(hand=(300, 300), sh=(298, 488), hip=(282, 340), ank=(236, 140), kb=-1),
-    P(hand=(300, 300), sh=(320, 392), hip=(285, 245), ank=(225, 50), kb=-1)])
+    P(hip=(285, 340), t=86, hand=(300, 300), la=-100, ka=80),
+    P(hip=(275, 245), t=75, hand=(300, 300), la=-110, ka=80)])
 
 EX["dominada"] = dict(name="Dominada", props=["bar_high"], frames=[
-    P(hand=(300, 600), sh=(300, 412), hip=(298, 262), ank=(290, 22), eb=1),
-    P(hand=(300, 600), sh=(318, 522), hip=(300, 375), ank=(270, 140), eb=1)])
+    P(hip=(298, 262), t=90, hand=(300, 600), la=-90, ka=10),
+    P(hip=(300, 380), t=95, hand=(300, 600), la=-80, ka=40)])
 
-EX["remo_invertido"] = dict(name="Remo invertido", props=["floor", "bar_low"], frames=[
-    P(ank=(40, 15), hip=(283, 43), sh=(432, 62), hand=(432, 245), toe_off=(-4, 30), eb=-1),
-    P(ank=(40, 15), hip=(262, 122), sh=(400, 190), hand=(432, 245), toe_off=(-4, 30), eb=-1)])
+EX["remo_invertido"] = dict(name="Remo invertido", facing=-1, props=["floor", "bar_low"], frames=[
+    P(hip=(339, 36), t=5, ank=(95, 15), hand=(440, 245)),
+    P(hip=(307, 137), t=30, ank=(95, 15), hand=(440, 245))])
 
 EX["remo_barra"] = dict(name="Remo con barra", props=["floor", "barbell_hands"], frames=[
-    P(ank=(300, 12), hip=(240, 205), sh=(370, 280), hand=(372, 92)),
-    P(ank=(300, 12), hip=(240, 205), sh=(370, 280), hand=(320, 200), eb=-1)])
+    P(hip=(240, 205), t=30, ank=(300, 12), hand=(370, 92)),
+    P(hip=(240, 205), t=30, ank=(300, 12), hand=(335, 200))])
 
 EX["jalon"] = dict(name="Jalón al pecho", props=["seat_high", "cable_bar"], frames=[
-    P(hip=(300, 160), sh=(296, 310), ank=(420, 15), knee=(410, 160), knee2=(410, 160), hand=(310, 500), eb=1),
-    P(hip=(300, 160), sh=(290, 308), ank=(420, 15), knee=(410, 160), knee2=(410, 160), hand=(330, 330), eb=-1)])
+    P(hip=(300, 160), t=92, la=0, ka=90, hand=(310, 505)),
+    P(hip=(300, 160), t=102, la=0, ka=90, hand=(318, 338))])
 
 EX["curl"] = dict(name="Curl de bíceps", props=["floor", "db_hands"], frames=[
-    P(ank=(300, 12), hip=(298, 252), sh=(300, 402), elb=(300, 304), elb2=(300, 304), hand=(302, 210)),
-    P(ank=(300, 12), hip=(298, 252), sh=(300, 402), elb=(300, 304), elb2=(300, 304), hand=(358, 380))])
+    P(hip=(298, 252), t=90, ank=(300, 12), sa=-90, ea=5),
+    P(hip=(298, 252), t=90, ank=(300, 12), sa=-88, ea=140)])
 
 EX["ext_triceps"] = dict(name="Extensión de tríceps", props=["floor", "db_hands"], frames=[
-    P(ank=(300, 12), hip=(298, 252), sh=(300, 402), elb=(304, 502), elb2=(304, 502), hand=(308, 596)),
-    P(ank=(300, 12), hip=(298, 252), sh=(300, 402), elb=(304, 502), elb2=(304, 502), hand=(232, 440))])
+    P(hip=(298, 252), t=90, ank=(300, 12), sa=92, ea=0),
+    P(hip=(298, 252), t=90, ank=(300, 12), sa=95, ea=148)])
 
 EX["plancha"] = dict(name="Plancha", props=["floor"], frames=[
-    P(ank=(70, 20), hip=(300, 92), sh=(440, 112), elb=(440, 14), elb2=(440, 14), hand=(530, 14), toe_off=(-6, -12)),
-    P(ank=(70, 20), hip=(300, 98), sh=(440, 114), elb=(440, 14), elb2=(440, 14), hand=(530, 14), toe_off=(-6, -12))])
+    P(hip=(300, 96), t=8, ank=(70, 30), sa=-90, ea=90, fa=60),
+    P(hip=(300, 101), t=7, ank=(70, 30), sa=-90, ea=90, fa=60)])
 
-EX["hspu"] = dict(name="Flexión en pino", props=["floor", "wall"], frames=[
-    P(hand=(330, 10), sh=(318, 200), hip=(300, 350), ank=(296, 592), toe_off=(14, 22), eb=1),
-    P(hand=(330, 10), sh=(305, 112), hip=(300, 262), ank=(296, 505), toe_off=(14, 22), eb=1)])
+EX["hspu"] = dict(name="Flexión en pino", facing=-1, props=["floor", "wall"], frames=[
+    P(hip=(300, 355), t=-92, hand=(330, 10), la=88, ka=0, fa=60),
+    P(hip=(300, 265), t=-92, hand=(330, 10), la=88, ka=0, fa=60)])
 
 EX["muscle_up"] = dict(name="Muscle-up", props=["bar_mid"], frames=[
-    P(hand=(300, 470), sh=(300, 282), hip=(300, 132), ank=(296, -105), eb=1),
-    P(hand=(300, 470), sh=(320, 430), hip=(268, 290), ank=(250, 52), eb=1),
-    P(hand=(300, 470), sh=(338, 520), hip=(285, 380), ank=(255, 145), eb=-1),
-    P(hand=(300, 470), sh=(302, 660), hip=(292, 510), ank=(282, 270), eb=-1)])
+    P(hip=(300, 105), t=90, hand=(300, 440), la=-90, ka=5),
+    P(hip=(285, 270), t=80, hand=(300, 440), la=-80, ka=25),
+    P(hip=(290, 350), t=70, hand=(300, 440), la=-95, ka=20),
+    P(hip=(295, 485), t=88, hand=(300, 440), la=-95, ka=10)])
 
 EX["front_lever"] = dict(name="Front lever", props=["bar_high"], frames=[
-    P(hand=(300, 600), sh=(260, 420), hip=(400, 420), ank=(370, 360), kb=-1, eb=1),
-    P(hand=(300, 600), sh=(255, 418), hip=(405, 420), ank=(645, 424), eb=1)])
+    P(hip=(395, 405), t=178, hand=(300, 600), la=135, ka=130, fa=90),
+    P(hip=(395, 405), t=178, hand=(300, 600), la=0, ka=0, fa=90)])
 
-EX["elev_laterales"] = dict(name="Elevaciones laterales", front=True, frames=[
-    dict(arm=-80), dict(arm=0)])
+EX["elev_laterales"] = dict(name="Elevaciones laterales", front=True, frames=[{}, {}])
 
 
 # ---------------------------------------------------------------- dibujo
@@ -200,8 +272,12 @@ class _ND:
     def __getattr__(self, n): return getattr(self.d, n)
 
 
-def _bar(d, T, x0, y, x1, w=10, col=EQ):
-    d.line([T((x0, y)), T((x1, y))], fill=col, width=w)
+def _bar(d, T, x0, y, x1, w):
+    d.line([T((x0, y)), T((x1, y))], fill=EQ, width=w)
+
+
+def _post(d, T, s, x, y0, y1):
+    d.line([T((x, y0)), T((x, y1))], fill=EQ_D, width=int(10 * s))
 
 
 def draw_props(d, T, s, ex, p, layer):
@@ -212,35 +288,34 @@ def draw_props(d, T, s, ex, p, layer):
         if "step" in props:
             d.rectangle([T((240, 44)), T((360, 0))], fill=EQ_D)
         if "bench_back" in props:
-            d.rectangle([T((60, 104)), T((175, 84))], fill=EQ_D); d.line([T((110, 84)), T((110, 0))], fill=EQ_D, width=int(10 * s))
+            d.rectangle([T((60, 104)), T((175, 84))], fill=EQ_D); _post(d, T, s, 110, 84, 0)
         if "bench_thrust" in props:
             d.rectangle([T((70, 118)), T((190, 0))], fill=EQ_D)
         if "bench_flat" in props:
-            d.rectangle([T((150, 120)), T((470, 100))], fill=EQ_D); d.line([T((200, 100)), T((200, 0))], fill=EQ_D, width=int(10 * s)); d.line([T((420, 100)), T((420, 0))], fill=EQ_D, width=int(10 * s))
+            d.rectangle([T((150, 118)), T((470, 98))], fill=EQ_D); _post(d, T, s, 200, 98, 0); _post(d, T, s, 420, 98, 0)
         if "bench_low" in props:
-            d.rectangle([T((170, 112)), T((520, 92))], fill=EQ_D); d.line([T((230, 92)), T((230, 0))], fill=EQ_D, width=int(10 * s)); d.line([T((470, 92)), T((470, 0))], fill=EQ_D, width=int(10 * s))
+            d.rectangle([T((200, 112)), T((520, 92))], fill=EQ_D); _post(d, T, s, 250, 92, 0); _post(d, T, s, 470, 92, 0)
         if "seat" in props:
-            d.rectangle([T((180, 148)), T((380, 128))], fill=EQ_D); d.rectangle([T((180, 148)), T((200, 330))], fill=EQ_D); d.line([T((280, 128)), T((280, 0))], fill=EQ_D, width=int(12 * s))
+            d.rectangle([T((180, 148)), T((380, 128))], fill=EQ_D); d.rectangle([T((180, 148)), T((200, 330))], fill=EQ_D); _post(d, T, s, 280, 128, 0)
         if "seat_high" in props:
-            d.rectangle([T((230, 148)), T((380, 128))], fill=EQ_D); d.line([T((300, 128)), T((300, 0))], fill=EQ_D, width=int(12 * s))
-            d.line([T((400, 160)), T((440, 160))], fill=EQ_D, width=int(16 * s))
-            d.line([T((310, 690)), T((310, 560))], fill=EQ_D, width=int(4 * s))
+            d.rectangle([T((230, 148)), T((380, 128))], fill=EQ_D); _post(d, T, s, 300, 128, 0)
+            d.line([T((410, 175)), T((450, 175))], fill=EQ_D, width=int(16 * s))
+            d.line([T((310, 700)), T((310, 560))], fill=EQ_D, width=int(4 * s))
         if "press_seat" in props:
             d.polygon([T((60, 240)), T((210, 100)), T((235, 125)), T((85, 265))], fill=EQ_D)
         if "pbars" in props:
-            for dx in (0, 14):
-                d.line([T((180 + dx, 300)), T((430 + dx, 300))], fill=EQ, width=int(12 * s))
-            d.line([T((200, 300)), T((200, 0))], fill=EQ_D, width=int(10 * s)); d.line([T((410, 300)), T((410, 0))], fill=EQ_D, width=int(10 * s))
+            d.line([T((180, 300)), T((440, 300))], fill=EQ, width=int(12 * s))
+            _post(d, T, s, 200, 300, -150); _post(d, T, s, 420, 300, -150)
         if "bar_high" in props:
-            _bar(d, T, 160, 600, 440, int(12 * s)); d.line([T((170, 600)), T((170, -150))], fill=EQ_D, width=int(10 * s)); d.line([T((430, 600)), T((430, -150))], fill=EQ_D, width=int(10 * s))
+            _bar(d, T, 160, 600, 440, int(12 * s)); _post(d, T, s, 170, 600, -150); _post(d, T, s, 430, 600, -150)
         if "bar_mid" in props:
-            _bar(d, T, 160, 470, 440, int(12 * s)); d.line([T((170, 470)), T((170, -150))], fill=EQ_D, width=int(10 * s)); d.line([T((430, 470)), T((430, -150))], fill=EQ_D, width=int(10 * s))
+            _bar(d, T, 160, 440, 440, int(12 * s)); _post(d, T, s, 170, 440, -150); _post(d, T, s, 430, 440, -150)
         if "bar_low" in props:
-            _bar(d, T, 330, 245, 560, int(12 * s)); d.line([T((540, 245)), T((540, 0))], fill=EQ_D, width=int(10 * s))
+            _bar(d, T, 330, 245, 560, int(12 * s)); _post(d, T, s, 540, 245, 0)
         if "wall" in props:
-            d.line([T((250, 0)), T((250, 690))], fill=EQ_D, width=int(14 * s))
+            d.line([T((250, 0)), T((250, 700))], fill=EQ_D, width=int(14 * s))
         if "blocks" in props:
-            d.rectangle([T((420, 48)), T((470, 0))], fill=EQ_D)
+            d.rectangle([T((410, 48)), T((460, 0))], fill=EQ_D)
         if "anchor" in props:
             d.rectangle([T((150, 40)), T((200, 0))], fill=EQ_D)
     else:
@@ -248,79 +323,69 @@ def draw_props(d, T, s, ex, p, layer):
         if "barbell_hands" in props:
             d.ellipse([T((h[0] - 48, h[1] + 48)), T((h[0] + 48, h[1] - 48))], outline=EQ, width=int(10 * s))
             d.ellipse([T((h[0] - 10, h[1] + 10)), T((h[0] + 10, h[1] - 10))], fill=EQ)
-        if "barbell_back" in props:
-            c = (p["sh"][0] - 8, p["sh"][1] + 8)
-            d.ellipse([T((c[0] - 48, c[1] + 48)), T((c[0] + 48, c[1] - 48))], outline=EQ, width=int(10 * s))
         if "barbell_hip" in props:
             c = (p["hip"][0], p["hip"][1] + 34)
             d.ellipse([T((c[0] - 46, c[1] + 46)), T((c[0] + 46, c[1] - 46))], outline=EQ, width=int(10 * s))
-        if "db_hands" in props or "db_chest" in props:
+        if "db_hands" in props:
             d.line([T((h[0] - 26, h[1])), T((h[0] + 26, h[1]))], fill=EQ, width=int(12 * s))
             for dx in (-26, 26):
                 d.rounded_rectangle([T((h[0] + dx - 9, h[1] + 22)), T((h[0] + dx + 9, h[1] - 22))], radius=int(4 * s), fill=EQ)
         if "press_plate" in props:
             a = p["toe"]
-            d.line([T((a[0] - 55, a[1] + 70)), T((a[0] + 55, a[1] - 70))], fill=EQ, width=int(14 * s))
+            d.line([T((a[0] - 50, a[1] + 64)), T((a[0] + 50, a[1] - 64))], fill=EQ, width=int(14 * s))
         if "cable_bar" in props:
-            d.line([T((h[0] - 60, h[1] + 10)), T((h[0] + 60, h[1] + 10))], fill=EQ, width=int(10 * s))
-            d.line([T((310, 690)), T((h[0], h[1] + 10))], fill=EQ_D, width=int(3 * s))
+            d.line([T((h[0] - 60, h[1])), T((h[0] + 60, h[1]))], fill=EQ, width=int(10 * s))
+            d.line([T((310, 700)), T((h[0], h[1]))], fill=EQ_D, width=int(3 * s))
 
 
-def draw_front(d, T, s, ex, u):
-    a = -80 + 80 * u   # grados del brazo respecto a horizontal
+def draw_front(d, T, s, u):
+    a = -78 + 78 * u
     cx = 350
     d.line([T((-40, 0)), T((740, 0))], fill=EQ_D, width=max(2, int(4 * s)))
     w = int(24 * s)
-    hip, sh = (cx, 250), (cx, 400)
     for side in (-1, 1):
-        d.line([T((cx + side * 30, 250)), T((cx + side * 45, 130)), T((cx + side * 50, 12))], fill=FG, width=w, joint="curve")
-    d.line([T(hip), T(sh)], fill=FG, width=int(34 * s))
-    d.line([T((cx - 60, 400)), T((cx + 60, 400))], fill=FG, width=w)
+        d.line([T((cx + side * 28, 250)), T((cx + side * 34, 130)), T((cx + side * 36, 12))], fill=FG, width=w, joint="curve")
+    d.line([T((cx, 250)), T((cx, 400))], fill=FG, width=int(34 * s))
+    d.line([T((cx - 58, 400)), T((cx + 58, 400))], fill=FG, width=w)
     for side in (-1, 1):
         r = math.radians(a)
-        hx, hy = cx + side * 60 + side * 190 * math.cos(r), 400 + 190 * math.sin(r)
-        d.line([T((cx + side * 60, 400)), T((hx, hy))], fill=FG, width=w)
+        hx, hy = cx + side * 58 + side * 190 * math.cos(r), 400 + 190 * math.sin(r)
+        d.line([T((cx + side * 58, 400)), T((hx, hy))], fill=FG, width=w)
         d.rounded_rectangle([T((hx - 22, hy + 12)), T((hx + 22, hy - 12))], radius=int(4 * s), fill=EQ)
     d.ellipse([T((cx - HEAD_R, 455 + HEAD_R)), T((cx + HEAD_R, 455 - HEAD_R))], fill=FG)
 
 
-def pose_at(ex, t, period=1.7):
-    fr = ex["frames"]
-    if len(fr) == 2:
-        u = (1 - math.cos(2 * math.pi * (t / period))) / 2
-        return full_pose(blend(fr[0], fr[1], u)), u
+def pose_at(ex, t, period=1.8):
+    fr = ex["frames"]; facing = ex.get("facing", 1)
     n = len(fr)
-    seg = (t / period * (n - 1)) % (2 * (n - 1))
-    if seg > n - 1:
-        seg = 2 * (n - 1) - seg
-    i = min(int(seg), n - 2); f = seg - i
-    f = f * f * (3 - 2 * f)
-    return full_pose(blend(fr[i], fr[i + 1], f)), seg / (n - 1)
+    ph = (t / period) % 1.0
+    x = (1 - math.cos(2 * math.pi * ph)) / 2 * (n - 1)   # ida y vuelta suave por los keyframes
+    i = min(int(x), n - 2); f = x - i
+    if n > 2:
+        f = f * f * (3 - 2 * f)
+    return solve(blend(fr[i], fr[i + 1], f), facing), (x / (n - 1) if n > 1 else 0)
 
 
 def draw_exercise(im, key, t, box, weighted=False):
     """Dibuja el ejercicio `key` en el instante t dentro de box=(x0, y0, x1, y1) de pantalla."""
     ex = EX[key]
     x0, y0, x1, y1 = box
-    s = min((x1 - x0) / 700, (y1 - y0) / 700)
+    s = min((x1 - x0) / 700, (y1 - y0) / 720)
     ox = x0 + ((x1 - x0) - 700 * s) / 2
-    oy = y1 - 40 * s
+    oy = y1 - 30 * s
     T = lambda q: (ox + q[0] * s, oy - q[1] * s)
     d = _ND(ImageDraw.Draw(im))
     if ex.get("front"):
-        u = (1 - math.cos(2 * math.pi * (t / 1.7))) / 2
-        draw_front(d, T, s, ex, u); return
+        u = (1 - math.cos(2 * math.pi * (t / 1.8))) / 2
+        draw_front(d, T, s, u); return
     p, _ = pose_at(ex, t)
     w = int(24 * s); wt = int(34 * s)
     draw_props(d, T, s, ex, p, "back")
-    # extremidades lejanas
     d.line([T(p["hip"]), T(p["knee2"]), T(p["ank2"]), T(p["toe2"])], fill=FAR, width=w, joint="curve")
     d.line([T(p["sh"]), T(p["elb2"]), T(p["hand2"])], fill=FAR, width=w, joint="curve")
-    # tronco y cabeza
     d.line([T(p["hip"]), T(p["sh"])], fill=FG, width=wt)
     hx, hy = p["head"]
     d.ellipse([T((hx - HEAD_R, hy + HEAD_R)), T((hx + HEAD_R, hy - HEAD_R))], fill=FG)
-    # extremidades cercanas
     d.line([T(p["hip"]), T(p["knee"]), T(p["ank"]), T(p["toe"])], fill=FG, width=w, joint="curve")
     d.line([T(p["sh"]), T(p["elb"]), T(p["hand"])], fill=FG, width=w, joint="curve")
     for j in ("hip", "knee", "sh", "elb"):
@@ -329,5 +394,32 @@ def draw_exercise(im, key, t, box, weighted=False):
     draw_props(d, T, s, ex, p, "front")
     if weighted:
         hp = p["hip"]; c = (hp[0] - 10, hp[1] - 95)
-        d.line([T((hp[0], hp[1])), T((c[0], c[1] + 40))], fill=EQ, width=max(2, int(4 * s)))
+        d.line([T(hp), T((c[0], c[1] + 40))], fill=EQ, width=max(2, int(4 * s)))
         d.ellipse([T((c[0] - 40, c[1] + 40)), T((c[0] + 40, c[1] - 40))], outline=EQ, width=int(12 * s))
+
+
+def check_anatomy():
+    """Verifica en 48 instantes por ejercicio: largo de segmentos y sentido de flexión."""
+    problems = []
+    for key, ex in EX.items():
+        if ex.get("front"):
+            continue
+        fc = ex.get("facing", 1)
+        for k in range(48):
+            p, _ = pose_at(ex, k * 1.8 / 48)
+            if abs(math.hypot(p["sh"][0] - p["hip"][0], p["sh"][1] - p["hip"][1]) - TR) > 1:
+                problems.append((key, k, "largo tronco"))
+            for sfx in ("", "2"):
+                ua = (p["elb" + sfx][0] - p["sh"][0], p["elb" + sfx][1] - p["sh"][1])
+                fa = (p["hand" + sfx][0] - p["elb" + sfx][0], p["hand" + sfx][1] - p["elb" + sfx][1])
+                th = (p["knee" + sfx][0] - p["hip"][0], p["knee" + sfx][1] - p["hip"][1])
+                sh_ = (p["ank" + sfx][0] - p["knee" + sfx][0], p["ank" + sfx][1] - p["knee" + sfx][1])
+                if abs(math.hypot(*ua) - UA) > 1 or abs(math.hypot(*fa) - FA) > 1:
+                    problems.append((key, k, "largo brazo" + sfx))
+                if abs(math.hypot(*th) - TH) > 1 or abs(math.hypot(*sh_) - SH) > 1:
+                    problems.append((key, k, "largo pierna" + sfx))
+                if cross(ua, fa) * fc < -0.02 * math.hypot(*ua) * math.hypot(*fa):
+                    problems.append((key, k, "codo al revés" + sfx))
+                if cross(th, sh_) * fc > 0.02 * math.hypot(*th) * math.hypot(*sh_):
+                    problems.append((key, k, "rodilla al revés" + sfx))
+    return problems
