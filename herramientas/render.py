@@ -24,6 +24,12 @@ F_SMALL = F("Inter-Medium.otf", 32)
 F_REF = F("Inter-Regular.otf", 34)
 F_BRAND = F("Inter-Bold.otf", 30)
 F_NUM = F("InterDisplay-Bold.otf", 64)
+F_GIANT = F("InterDisplay-Black.otf", 300) if os.path.exists(FD+"InterDisplay-Black.otf") else F("InterDisplay-Bold.otf", 300)
+F_STAT = F("InterDisplay-Black.otf", 230) if os.path.exists(FD+"InterDisplay-Black.otf") else F("InterDisplay-Bold.otf", 230)
+F_CARD = F("InterDisplay-Bold.otf", 64)
+F_CD = F("InterDisplay-Black.otf", 150) if os.path.exists(FD+"InterDisplay-Black.otf") else F("InterDisplay-Bold.otf", 150)
+RED = (255, 84, 84)
+BLUE = (120, 200, 255)
 
 X0, XMAX = 90, 930          # keep clear of TikTok's right-side buttons
 MAXW = XMAX - X0
@@ -91,6 +97,20 @@ BG_IM = bg_image()
 
 def ease(t): t = max(0, min(1, t)); return 1 - (1 - t) ** 3
 
+def pill_layer(text, color):
+    w = int(F_KICK.getlength(text) + 56)
+    im = Image.new("RGBA", (w, 70), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    d.rounded_rectangle([0, 0, w - 1, 69], radius=35, fill=color)
+    d.text((w / 2, 35), text, font=F_KICK, fill=BG, anchor="mm")
+    return im
+
+def card_layer(label, sub):
+    im = Image.new("RGBA", (MAXW, 200), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    d.rounded_rectangle([0, 0, MAXW - 1, 199], radius=26, fill=(28, 31, 38, 255))
+    d.text((40, 38), label, font=F_CARD, fill=FG)
+    d.text((40, 125), sub, font=F_SMALL, fill=MUTED)
+    return im
+
 # ---- scene builders: return list of (layer, x, y, delay) and optional animator ----
 def build_scene(sc):
     L = []  # (img, x, y, delay)
@@ -135,6 +155,106 @@ def build_scene(sc):
             L.append((row, X0, y, 0.2 + 0.1 * i)); y += 108
         if sc.get("note"):
             L.append((text_layer(sc["note"], F_SMALL, MUTED, 46), X0, y + 20, 0.3 + 0.1 * len(sc["items"])))
+    elif t == "hook2":
+        # gancho cinético: palabras aparecen una por una
+        lines, sp = layout(sc["title"], F_HOOK, MAXW, 122)
+        y = 560; k = 0
+        for li, ln in enumerate(lines):
+            x = X0
+            for w, a, ww in ln:
+                wi = Image.new("RGBA", (int(ww) + 4, 140), (0, 0, 0, 0))
+                ImageDraw.Draw(wi).text((0, 0), w, font=F_HOOK, fill=ACC if a else FG)
+                L.append((wi, int(x), y + li * 122, 0.16 * k)); k += 1
+                x += ww + sp
+        y += len(lines) * 122 + 40
+        bar = Image.new("RGBA", (120, 10), ACC + (255,))
+        L.append((bar, X0, y, 0.16 * k)); y += 50
+        L.append((text_layer(sc["body"], F_BODY, MUTED, 66), X0, y, 0.16 * k + 0.15))
+    elif t == "myth":
+        pill = pill_layer(sc.get("label", "MITO"), RED)
+        L.append((pill, X0, y, 0.0)); y += 100
+        lines, sp = layout(sc["myth"], F_TITLE, MAXW, 96)
+        tl = text_layer(sc["myth"], F_TITLE, FG, 96)
+        L.append((tl, X0, y, 0.1))
+        widths = [sum(x[2] for x in ln) + sp * (len(ln) - 1) for ln in lines]
+        myth_y = y; y += tl.height + 70
+        L.append((pill_layer("REALIDAD", ACC), X0, y, 2.2)); y += 100
+        L.append((text_layer(sc["reality"], F_BODY, (210, 214, 222), 72), X0, y, 2.4))
+        def fx(im, t, widths=widths, myth_y=myth_y):
+            d = ImageDraw.Draw(im)
+            for i, wdt in enumerate(widths):
+                g = ease((t - 1.3 - 0.15 * i) / 0.35)
+                if g > 0:
+                    yy = myth_y + i * 96 + 50
+                    d.line([X0 - 6, yy, X0 - 6 + (wdt + 12) * g, yy], fill=RED, width=12)
+        anim = ("fx", fx)
+    elif t == "versus":
+        L.append((text_layer(sc.get("kicker", "¿CUÁL GANA?"), F_KICK, ACC, 44), X0, y, 0.0)); y += 80
+        tl = text_layer(sc["title"], F_TITLE, FG, 96)
+        L.append((tl, X0, y, 0.12)); y += tl.height + 40
+        ca = card_layer(*sc["a"]); cb = card_layer(*sc["b"])
+        ya = y; yb = y + ca.height + 130
+        L.append((ca, X0, ya, 0.3)); L.append((cb, X0, yb, 0.45))
+        yexp = yb + cb.height + 50
+        L.append((text_layer(sc["body"], F_BODY, (210, 214, 222), 72), X0, yexp, 4.4))
+        cy = ya + ca.height + 65
+        def fx(im, t, ya=ya, yb=yb, ca=ca, cb=cb, cy=cy, win=sc["winner"]):
+            d = ImageDraw.Draw(im)
+            cx = X0 + MAXW // 2
+            if t < 1.0:
+                if t > 0.4:
+                    d.text((cx, cy), "VS", font=F_CARD, fill=MUTED, anchor="mm")
+            elif t < 4.0:
+                n = 3 - int(t - 1.0); ph = (t - 1.0) % 1.0
+                sc_ = 1.0 + 0.6 * (1 - ease(ph / 0.25))
+                d.ellipse([cx - 70 * sc_, cy - 70 * sc_, cx + 70 * sc_, cy + 70 * sc_], fill=ACC)
+                fnt = ImageFont.truetype(F_CD.path, int(110 * sc_))
+                d.text((cx, cy), str(n), font=fnt, fill=BG, anchor="mm")
+            else:
+                g = ease((t - 4.0) / 0.3)
+                boxes = {"a": (ya, ca), "b": (yb, cb)}
+                for key, (yy, c) in boxes.items():
+                    x1, y1 = X0, yy
+                    if win == "tie" or win == key:
+                        d.rounded_rectangle([x1 - 6, y1 - 6, x1 + c.width + 6, y1 + c.height + 6], radius=30, outline=ACC, width=int(10 * g) or 1)
+                    else:
+                        ov = Image.new("RGBA", (c.width, c.height), BG + (int(170 * g),))
+                        im.paste(ov, (x1, y1), ov)
+                label = "EMPATE" if win == "tie" else "GANA " + ("A" if win == "a" else "B")
+                tw = F_CARD.getlength(label) + 60
+                d.rounded_rectangle([cx - tw / 2, cy - 50, cx + tw / 2, cy + 50], radius=50, fill=ACC)
+                d.text((cx, cy), label, font=F_CARD, fill=BG, anchor="mm")
+        anim = ("fx", fx)
+    elif t == "rank":
+        num = "#" + str(sc["n"])
+        y = 380
+        nl = Image.new("RGBA", (MAXW, 330), (0, 0, 0, 0))
+        ImageDraw.Draw(nl).text((0, 0), num, font=F_GIANT, fill=ACC)
+        tl = text_layer(sc["title"], F_TITLE, FG, 96)
+        L.append((tl, X0, y + 360, 0.25))
+        L.append((text_layer(sc["body"], F_BODY, (210, 214, 222), 72), X0, y + 380 + tl.height + 30, 0.45))
+        def fx(im, t, nl=nl, y=y):
+            g = ease(t / 0.35)
+            if g <= 0: return
+            z = 1.0 + 0.5 * (1 - g)
+            r = nl.resize((int(nl.width * z), int(nl.height * z)))
+            r = alpha_mul(r, g)
+            im.paste(r, (X0, int(y - (z - 1) * 120)), r)
+        anim = ("fx", fx)
+    elif t == "stat":
+        L.append((text_layer(sc["kicker"], F_KICK, ACC, 44), X0, y, 0.0)); y += 80
+        tl = text_layer(sc["title"], F_TITLE, FG, 96)
+        L.append((tl, X0, y, 0.12)); y += tl.height + 30
+        sy = y
+        L.append((text_layer(sc["body"], F_BODY, (210, 214, 222), 72), X0, sy + 300, 1.5))
+        def fx(im, t, sy=sy, val=sc["value"], dec=sc.get("dec", 0), unit=sc.get("unit", "")):
+            g = ease((t - 0.2) / 1.3)
+            if g <= 0: return
+            d = ImageDraw.Draw(im)
+            txt = f"{val * g:.{dec}f}"
+            d.text((X0, sy), txt, font=F_STAT, fill=ACC)
+            d.text((X0 + F_STAT.getlength(txt) + 20, sy + 150), unit, font=F_CARD, fill=FG)
+        anim = ("fx", fx)
     elif t == "cite":
         L.append((text_layer("REFERENCIAS", F_KICK, ACC, 44), X0, y, 0.0)); y += 90
         for i, r in enumerate(sc["refs"]):
@@ -221,6 +341,8 @@ def frame(L, anim, t, brand):
         im.paste(lay, (x, int(y + (1 - e) * 40)), lay)
     if anim:
         d = ImageDraw.Draw(im)
+        if anim[0] == "fx":
+            anim[1](im, t); return im
         kind, sc, top, h = anim
         if kind == "bars": draw_bars(d, sc, top, h, t)
         else:
@@ -229,11 +351,52 @@ def frame(L, anim, t, brand):
             im.paste(r, (pos[0], pos[1]), r)
     return im
 
+ANIM_S = {"myth": 3.0, "versus": 5.0, "stat": 2.0, "hook2": 3.0, "rank": 1.2}
+
+def scene_events(sc):
+    t = sc["type"]
+    ev = [(0.0, "whoosh")]
+    if t == "myth": ev += [(1.3, "buzz"), (2.2, "ding")]
+    if t == "versus": ev += [(1.0, "tick"), (2.0, "tick"), (3.0, "tick"), (4.0, "ding")]
+    if t == "rank": ev += [(0.05, "pop")]
+    if t == "stat": ev += [(1.5, "ding")]
+    return ev
+
+def make_sfx(events, total, path):
+    import numpy as np, wave
+    sr = 44100; out = np.zeros(int(sr * (total + 1)))
+    rng = np.random.default_rng(7)
+    def add(t0, sig):
+        i = int(t0 * sr); out[i:i + len(sig)] += sig[: len(out) - i]
+    for t0, k in events:
+        if k == "whoosh":
+            n = int(0.4 * sr); x = rng.standard_normal(n)
+            for _ in range(3): x = np.convolve(x, np.ones(6) / 6, "same")
+            env = np.sin(np.linspace(0, np.pi, n)) ** 2
+            add(max(0, t0 - 0.12), 0.35 * x * env)
+        elif k == "tick":
+            n = int(0.06 * sr); tt = np.arange(n) / sr
+            add(t0, 0.35 * np.sin(2 * np.pi * 1500 * tt) * np.exp(-tt * 60))
+        elif k == "ding":
+            n = int(0.7 * sr); tt = np.arange(n) / sr
+            add(t0, 0.25 * (np.sin(2 * np.pi * 880 * tt) + 0.6 * np.sin(2 * np.pi * 1320 * tt)) * np.exp(-tt * 6))
+        elif k == "buzz":
+            n = int(0.3 * sr); tt = np.arange(n) / sr
+            add(t0, 0.18 * np.sign(np.sin(2 * np.pi * 110 * tt)) * np.exp(-tt * 8))
+        elif k == "pop":
+            n = int(0.09 * sr); tt = np.arange(n) / sr
+            f = 700 - 4500 * tt
+            add(t0, 0.4 * np.sin(2 * np.pi * np.cumsum(f) / sr) * np.exp(-tt * 35))
+    out = np.clip(out, -0.95, 0.95); d16 = (out * 32767).astype(np.int16)
+    w = wave.open(path, "wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes(d16.tobytes()); w.close()
+
 def duration(sc):
     words = len(re.sub(r"[*\n]", " ", " ".join(str(v) for k, v in sc.items() if k in ("title", "body", "note", "kicker"))).split())
     if sc["type"] == "cite": words = 18 * len(sc["refs"]) // 2 + 8
     if sc["type"] in ("bars", "curve"): words += 10
     if sc["type"] == "list": words += 4 * len(sc["items"])
+    if sc["type"] == "myth": return round(max(6.5, 3.0 + len((sc["myth"] + " " + sc["reality"]).split()) / 3.4), 2)
+    if sc["type"] == "versus": return round(max(8.0, 5.0 + len(sc["body"].split()) / 3.4), 2)
     return round(max(4.5, 2.2 + words / 3.4), 2)
 
 def render_video(v, outdir, only_preview=False):
@@ -248,10 +411,10 @@ def render_video(v, outdir, only_preview=False):
         L, anim = build_scene(sc)
         brand = brand_layer(i + 1, n)
         if only_preview:
-            frame(L, anim, 3.0, brand).save(f"{outdir}/{v['slug']}_s{i+1}.jpg", quality=90)
+            frame(L, anim, max(3.0, ANIM_S.get(sc["type"], 0) + 0.6), brand).save(f"{outdir}/{v['slug']}_s{i+1}.jpg", quality=90)
             continue
         part = f"{outdir}/{v['slug']}_p{i:02d}.mp4"; tmp = part + ".tmp.mp4"
-        nf = int(round(du * FPS)); anim_frames = int(2.2 * FPS)
+        nf = int(round(du * FPS)); anim_frames = int(ANIM_S.get(sc["type"], 2.2) * FPS) + 1
         cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
                "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", "-r", str(FPS), tmp]
         pr = subprocess.Popen(cmd, stdin=subprocess.PIPE)
@@ -278,9 +441,15 @@ def render_video(v, outdir, only_preview=False):
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", silent], check=True)
     total = sum(durs)
     final = f"{outdir}/{v['slug']}.mp4"; tmp = final + ".tmp.mp4"
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", silent, "-stream_loop", "-1", "-i", BEAT,
-                    "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k",
-                    "-af", f"afade=t=out:st={total-1.5:.2f}:d=1.5", "-t", f"{total:.2f}", "-movflags", "+faststart", tmp], check=True)
+    events, acc_t = [], 0.0
+    for sc, du in zip(scenes, durs):
+        events += [(acc_t + o, k) for o, k in scene_events(sc)]; acc_t += du
+    sfx = f"{outdir}/{v['slug']}_sfx.wav"; make_sfx(events, total, sfx)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", silent, "-stream_loop", "-1", "-i", BEAT, "-i", sfx,
+                    "-filter_complex", f"[1:a]volume=0.8[b];[2:a]aformat=channel_layouts=stereo[s];[b][s]amix=inputs=2:duration=first:normalize=0,afade=t=out:st={total-1.5:.2f}:d=1.5[a]",
+                    "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k",
+                    "-t", f"{total:.2f}", "-movflags", "+faststart", tmp], check=True)
+    os.remove(sfx)
     os.replace(tmp, final)
     for p in parts: os.remove(p)
     os.remove(silent); os.remove(lst)

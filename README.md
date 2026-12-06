@@ -10,3 +10,16 @@ Videos del canal de TikTok **Ciencia del Fierro** (calistenia y gym basados en e
   - Render final: `python3 herramientas/render.py guiones/loteN.py loteN full`
   - Requiere Pillow, ffmpeg y las fuentes Inter en `/usr/share/fonts/opentype/inter/`.
 - `perfil_ciencia_del_fierro.png`: foto de perfil.
+
+## Formatos de escena (`type`)
+
+Clásicos: `hook`, `text`, `bars`, `curve`, `list`, `cite`, `cta`.
+Nuevos, con animación y efectos de sonido (ver `guiones/formatos_nuevos.py`):
+- `hook2`: gancho cinético, las palabras aparecen una por una.
+- `myth`: MITO tachado en rojo → REALIDAD con el estudio (`myth`, `reality`).
+- `versus`: "¿Cuál gana?", dos tarjetas, cuenta 3-2-1 y revelación (`a`, `b` = [título, subtítulo]; `winner` = "a" | "b" | "tie"; `body`).
+- `rank`: número gigante #N con efecto de golpe (`n`, `title`, `body`).
+- `stat`: cifra que se cuenta sola (`value`, `dec`, `unit`, `title`, `body`).
+
+Tipos de video para alternar cada semana: explicativo de un estudio, mitos (5x `myth`),
+¿Cuál gana? (4x `versus`), ranking Top 5 (`rank` + `stat`), rutina (`list`).
