@@ -23,3 +23,9 @@ Nuevos, con animación y efectos de sonido (ver `guiones/formatos_nuevos.py`):
 
 Tipos de video para alternar cada semana: explicativo de un estudio, mitos (5x `myth`),
 ¿Cuál gana? (4x `versus`), ranking Top 5 (`rank` + `stat`), rutina (`list`).
+- `demo`: demostración animada de un ejercicio (figura en vista lateral). Campos: `ex` (clave de
+  `herramientas/ejercicios.py`: sentadilla, dominada, fondos, muscle_up, front_lever, hspu, etc.),
+  `title` opcional, `dose`, `tag` ("CAL"/"GYM"), `tip`, `dur`. Si el título contiene "lastrad" se dibuja un disco.
+  Para un ejercicio nuevo, agrega sus poses en `EX` de ejercicios.py y revisa una hoja de contacto.
+
+Serie "Rutina semanal por nivel": `guiones/niveles.py` → `niveles/` (programada en Buffer, un nivel por domingo).

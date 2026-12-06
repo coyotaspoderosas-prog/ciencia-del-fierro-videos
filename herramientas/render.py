@@ -1,6 +1,8 @@
 import os, sys, math, subprocess, re
 from PIL import Image, ImageDraw, ImageFont
 import importlib.util
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ejercicios import draw_exercise, EX as EJERCICIOS
 # Uso: python3 render.py <guiones/loteN.py> <carpeta_salida> [preview|full] [slugs...]
 _spec = importlib.util.spec_from_file_location("guion", sys.argv[1])
 _mod = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(_mod)
@@ -27,6 +29,7 @@ F_NUM = F("InterDisplay-Bold.otf", 64)
 F_GIANT = F("InterDisplay-Black.otf", 300) if os.path.exists(FD+"InterDisplay-Black.otf") else F("InterDisplay-Bold.otf", 300)
 F_STAT = F("InterDisplay-Black.otf", 230) if os.path.exists(FD+"InterDisplay-Black.otf") else F("InterDisplay-Bold.otf", 230)
 F_CARD = F("InterDisplay-Bold.otf", 64)
+F_TIP = F("Inter-Medium.otf", 40)
 F_CD = F("InterDisplay-Black.otf", 150) if os.path.exists(FD+"InterDisplay-Black.otf") else F("InterDisplay-Bold.otf", 150)
 RED = (255, 84, 84)
 BLUE = (120, 200, 255)
@@ -255,6 +258,37 @@ def build_scene(sc):
             d.text((X0, sy), txt, font=F_STAT, fill=ACC)
             d.text((X0 + F_STAT.getlength(txt) + 20, sy + 150), unit, font=F_CARD, fill=FG)
         anim = ("fx", fx)
+    elif t == "demo":
+        # muestra animada de un ejercicio: kicker (día), nombre, dosis, etiqueta, figura, tip
+        L.append((text_layer(sc["kicker"], F_KICK, ACC, 44), X0, y, 0.0)); y += 70
+        name = sc.get("title") or EJERCICIOS[sc["ex"]]["name"]
+        tl = text_layer(name, F_TITLE, FG, 96)
+        L.append((tl, X0, y, 0.08)); y += tl.height + 10
+        tag = sc.get("tag", "GYM"); tc = ACC if tag == "CAL" else BLUE
+        row = Image.new("RGBA", (MAXW, 70), (0, 0, 0, 0)); d = ImageDraw.Draw(row)
+        tw = F_SMALL.getlength(tag) + 28
+        d.rounded_rectangle([0, 10, tw, 56], radius=10, outline=tc, width=3)
+        d.text((14, 14), tag, font=F_SMALL, fill=tc)
+        d.text((tw + 24, 6), sc["dose"], font=F_BODY, fill=ACC)
+        L.append((row, X0, y, 0.15)); y += 90
+        box = (X0 - 10, y, XMAX + 10, y + 660)
+        panel = Image.new("RGBA", (box[2] - box[0], box[3] - box[1]), (0, 0, 0, 0))
+        ImageDraw.Draw(panel).rounded_rectangle([0, 0, panel.width - 1, panel.height - 1], radius=36, fill=(22, 25, 31, 255))
+        L.append((panel, box[0], box[1], 0.0))
+        if sc.get("tip"):
+            L.append((text_layer(sc["tip"], F_TIP, (210, 214, 222), 54), X0, box[3] + 24, 0.3))
+        wtd = "lastrad" in (sc.get("title") or "").lower()
+        def fx(im, t, key=sc["ex"], box=box, wtd=wtd):
+            if t >= 0.25:
+                bw, bh = box[2] - box[0], box[3] - box[1]
+                lay = Image.new("RGBA", (bw, bh), (0, 0, 0, 0))
+                draw_exercise(lay, key, t - 0.25, (30, 30, bw - 30, bh - 20), weighted=wtd)
+                m = Image.new("L", (bw, bh), 0)
+                ImageDraw.Draw(m).rounded_rectangle([0, 0, bw - 1, bh - 1], radius=36, fill=255)
+                a = lay.getchannel("A"); from PIL import ImageChops
+                lay.putalpha(ImageChops.multiply(a, m))
+                im.paste(lay, box[:2], lay)
+        anim = ("fx", fx)
     elif t == "cite":
         L.append((text_layer("REFERENCIAS", F_KICK, ACC, 44), X0, y, 0.0)); y += 90
         for i, r in enumerate(sc["refs"]):
@@ -351,7 +385,7 @@ def frame(L, anim, t, brand):
             im.paste(r, (pos[0], pos[1]), r)
     return im
 
-ANIM_S = {"myth": 3.0, "versus": 5.0, "stat": 2.0, "hook2": 3.0, "rank": 1.2}
+ANIM_S = {"demo": 99, "myth": 3.0, "versus": 5.0, "stat": 2.0, "hook2": 3.0, "rank": 1.2}
 
 def scene_events(sc):
     t = sc["type"]
@@ -395,6 +429,7 @@ def duration(sc):
     if sc["type"] == "cite": words = 18 * len(sc["refs"]) // 2 + 8
     if sc["type"] in ("bars", "curve"): words += 10
     if sc["type"] == "list": words += 4 * len(sc["items"])
+    if sc["type"] == "demo": return sc.get("dur", 4.0)
     if sc["type"] == "myth": return round(max(6.5, 3.0 + len((sc["myth"] + " " + sc["reality"]).split()) / 3.4), 2)
     if sc["type"] == "versus": return round(max(8.0, 5.0 + len(sc["body"].split()) / 3.4), 2)
     return round(max(4.5, 2.2 + words / 3.4), 2)
