@@ -26,6 +26,7 @@ Tipos de video para alternar cada semana: explicativo de un estudio, mitos (5x `
 - `demo`: demostración animada de un ejercicio (figura en vista lateral). Campos: `ex` (clave de
   `herramientas/ejercicios.py`: sentadilla, dominada, fondos, muscle_up, front_lever, hspu, etc.),
   `title` opcional, `dose`, `tag` ("CAL"/"GYM"), `tip`, `dur`. Si el título contiene "lastrad" se dibuja un disco.
-  Para un ejercicio nuevo, agrega sus poses en `EX` de ejercicios.py y revisa una hoja de contacto.
+  Para un ejercicio nuevo, agrega sus poses en `EX` de ejercicios.py (con `facing` correcto), corre
+  `check_anatomy()` (debe devolver lista vacía) y revisa una tira de 5 fases del movimiento.
 
 Serie "Rutina semanal por nivel": `guiones/niveles.py` → `niveles/` (programada en Buffer, un nivel por domingo).
