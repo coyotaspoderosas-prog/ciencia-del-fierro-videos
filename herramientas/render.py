@@ -118,6 +118,23 @@ def build_scene(sc):
         note = text_layer(sc["note"], F_SMALL, MUTED, 46)
         L.append((note, X0, chart_y + chart_h + 50, 0.9))
         anim = ("bars" if t == "bars" else "curve", sc, chart_y, chart_h)
+    elif t == "list":
+        # sc["items"] = [["Ejercicio", "3x6-10", "CAL"|"GYM"], ...]
+        L.append((text_layer(sc["kicker"], F_KICK, ACC, 44), X0, y, 0.0)); y += 80
+        tl = text_layer(sc["title"], F_TITLE, FG, 96)
+        L.append((tl, X0, y, 0.12)); y += tl.height + 40
+        for i, (name, dose, tag) in enumerate(sc["items"]):
+            row = Image.new("RGBA", (MAXW, 104), (0, 0, 0, 0)); d = ImageDraw.Draw(row)
+            d.rounded_rectangle([0, 0, MAXW, 92], radius=18, fill=(28, 31, 38, 255))
+            tc = ACC if tag == "CAL" else (120, 200, 255)
+            tw = F_SMALL.getlength(tag) + 28
+            d.rounded_rectangle([20, 26, 20 + tw, 66], radius=10, outline=tc, width=3)
+            d.text((34, 28), tag, font=F_SMALL, fill=tc)
+            d.text((44 + tw, 20), name, font=F_BODY, fill=FG)
+            d.text((MAXW - 24 - F_BODY.getlength(dose), 20), dose, font=F_BODY, fill=ACC)
+            L.append((row, X0, y, 0.2 + 0.1 * i)); y += 108
+        if sc.get("note"):
+            L.append((text_layer(sc["note"], F_SMALL, MUTED, 46), X0, y + 20, 0.3 + 0.1 * len(sc["items"])))
     elif t == "cite":
         L.append((text_layer("REFERENCIAS", F_KICK, ACC, 44), X0, y, 0.0)); y += 90
         for i, r in enumerate(sc["refs"]):
@@ -216,6 +233,7 @@ def duration(sc):
     words = len(re.sub(r"[*\n]", " ", " ".join(str(v) for k, v in sc.items() if k in ("title", "body", "note", "kicker"))).split())
     if sc["type"] == "cite": words = 18 * len(sc["refs"]) // 2 + 8
     if sc["type"] in ("bars", "curve"): words += 10
+    if sc["type"] == "list": words += 4 * len(sc["items"])
     return round(max(4.5, 2.2 + words / 3.4), 2)
 
 def render_video(v, outdir, only_preview=False):

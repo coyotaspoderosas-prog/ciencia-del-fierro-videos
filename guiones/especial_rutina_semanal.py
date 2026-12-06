@@ -1,0 +1,47 @@
+# Video especial: rutina semanal híbrida calistenia + gym basada en evidencia
+CTA = {"type": "cta",
+       "title": "Guárdalo y\n*pruébalo 8 semanas*",
+       "body": "Comenta tu nivel y te digo cómo ajustarlo. Sígueme para más entrenamiento basado en evidencia."}
+
+VIDEOS = [
+ {
+  "slug": "07_rutina_semanal_hibrida",
+  "scenes": [
+   {"type": "hook", "title": "La rutina semanal *más efectiva*: calistenia + gym",
+    "body": "Armada con meta-análisis, no con opiniones"},
+   {"type": "text", "kicker": "REGLA 1 · FRECUENCIA", "title": "Cada músculo *2 veces* por semana",
+    "body": "Entrenar cada grupo al menos 2 veces por semana dio más crecimiento que 1 vez (Schoenfeld et al., 2016)."},
+   {"type": "text", "kicker": "REGLA 2 · VOLUMEN", "title": "Más series ayudan, con *límite*",
+    "body": "Más series semanales = más músculo, pero cada serie extra aporta menos (Pelland et al., 2026). Aquí: ~10-14 series por músculo."},
+   {"type": "text", "kicker": "REGLA 3 · ESFUERZO Y DESCANSO", "title": "Cerca del *fallo*, sin prisa",
+    "body": "Termina las series a 1-3 repeticiones del fallo y descansa más de 60 s entre series (Robinson et al., 2024; Singer et al., 2024)."},
+   {"type": "list", "kicker": "LUNES", "title": "Torso A",
+    "items": [["Dominadas", "3 × 6-10", "CAL"], ["Press de banca", "3 × 6-10", "GYM"],
+              ["Remo con barra", "3 × 8-12", "GYM"], ["Fondos", "3 × 8-12", "CAL"],
+              ["Curl inclinado", "2 × 10-15", "GYM"], ["Ext. tríceps", "2 × 10-15", "GYM"]]},
+   {"type": "list", "kicker": "MARTES", "title": "Pierna A",
+    "items": [["Sentadilla", "3 × 6-10", "GYM"], ["Peso muerto rum.", "3 × 8-10", "GYM"],
+              ["Búlgara profunda", "3 × 8-12", "CAL"], ["Curl femoral", "3 × 10-15", "GYM"],
+              ["Pantorrilla", "3 × 10-15", "CAL"]],
+    "note": "Miércoles: descanso o caminar."},
+   {"type": "list", "kicker": "JUEVES", "title": "Torso B",
+    "items": [["Press militar", "3 × 6-10", "GYM"], ["Dominada supina", "3 × 6-10", "CAL"],
+              ["Lagartija déficit", "3 × 8-15", "CAL"], ["Remo australiano", "3 × 8-12", "CAL"],
+              ["Elev. laterales", "3 × 12-20", "GYM"], ["Curl martillo", "2 × 10-15", "GYM"]]},
+   {"type": "list", "kicker": "VIERNES", "title": "Pierna B",
+    "items": [["Prensa", "3 × 8-12", "GYM"], ["Hip thrust", "3 × 8-12", "GYM"],
+              ["Pistol asistida", "3 × 6-10", "CAL"], ["Nórdico excéntrico", "3 × 4-8", "CAL"],
+              ["Ext. cuádriceps", "2 × 12-15", "GYM"]],
+    "note": "Sábado y domingo: descanso activo."},
+   {"type": "text", "kicker": "CÓMO PROGRESAR", "title": "Sube *reps*, luego *carga*",
+    "body": "Al llegar al tope del rango, sube peso o dificultad: chaleco en dominadas y fondos, pies elevados en lagartijas."},
+   {"type": "text", "kicker": "AJÚSTALA", "title": "Empieza con *menos*",
+    "body": "Principiante: 2 series por ejercicio. Si dejas de progresar en 3-4 semanas, añade 1 serie a ese músculo."},
+   {"type": "cite", "refs": [
+     "Schoenfeld BJ, Ogborn D, Krieger JW. Sports Med. 2016;46(11):1689-1697. doi:10.1007/s40279-016-0543-8",
+     "Pelland JC, et al. Sports Med. 2026;56(2):481-505. doi:10.1007/s40279-025-02344-w",
+     "Robinson ZP, et al. Sports Med. 2024;54(9).",
+     "Singer A, et al. Front Sports Act Living. 2024;6:1429789. doi:10.3389/fspor.2024.1429789"]},
+   CTA,
+  ]},
+]
