@@ -260,7 +260,7 @@ def build_scene(sc):
         anim = ("fx", fx)
     elif t == "host":
         # el narrador del canal, de frente, con globo de diálogo
-        from host import draw_host
+        from personaje import paste_host, backdrop_layer
         BW = 980; PADX = 46; IW = BW - 2 * PADX
         parts = []
         if sc.get("kicker"):
@@ -280,17 +280,13 @@ def build_scene(sc):
         for k_, pp in enumerate(parts):
             bub.paste(pp, (PADX, yy), pp); yy += pp.height + (gaps[k_] if k_ < len(parts) - 1 else 0)
         by0 = 262
+        L.append((backdrop_layer(), 0, 0, -1.0))           # set de gimnasio desenfocado detrás del narrador
         L.append((bub, (W - BW) // 2, by0, 0.05))
         head_top = int(min(max(by0 + bh + 110, 780), 1010))
         talk = min(float(sc.get("talk", 0.7 + len(" ".join(str(sc.get(k_, "")) for k_ in ("title", "body")).split()) / 3.0)), 30)
         def fx(im, t, head_top=head_top, pose=sc.get("pose", "hips"), expr=sc.get("expr", "smile"), talk=talk):
             oy = head_top + (1 - ease(t / 0.45)) * 320
-            top = int(oy - 300)
-            rh = H - top
-            can = Image.new("RGBA", (W * 2, rh * 2), (0, 0, 0, 0))
-            draw_host(can, t, (540, oy - top), 1.0, pose=pose, expr=expr, talk_until=talk, ss=2)
-            small = can.reduce(2)
-            im.paste(small, (0, top), small)
+            paste_host(im, t, (540, int(oy)), 0.8, pose=pose, expr=expr, talk_until=talk)
         anim = ("fx", fx)
     elif t == "demo":
         # muestra animada de un ejercicio: kicker (día), nombre, dosis, músculos, avatar, tip

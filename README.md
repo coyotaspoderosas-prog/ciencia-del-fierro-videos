@@ -35,12 +35,22 @@ Serie "Rutina semanal por nivel": `guiones/niveles.py` → `niveles/` (programad
 
 ## El personaje del canal (narrador)
 
-`herramientas/host.py`: el personaje de Ciencia del Fierro de frente (medio cuerpo, camiseta con el logo Fe,
-mismos colores que el avatar de las demostraciones). Escena `host`: globo de diálogo con `kicker`, `title`, `body`
-y el personaje que habla (mueve la boca), parpadea y hace un gesto:
-- `pose`: "wave" (saluda; ideal para abrir), "present" (palma abierta hacia el texto), "hips" (manos en la cintura),
-  "thumbs" (pulgar arriba), "flex" (doble bíceps; ideal para el CTA).
+Estilo: ilustración vectorial semirrealista (sombras por planos, luces suaves, contorno café, luz de borde lima).
+- `herramientas/personaje.py`: el personaje de frente, armado con piezas pre-dibujadas (cabeza, ojos, bocas,
+  cuerpo por pose) que se animan encima: respira, parpadea, mueve la boca al hablar, inclina un poco la cabeza
+  y en "wave" mueve la mano. `paste_host(im, t, origen, k, pose, expr, talk_until)`; `backdrop_layer()` es el
+  set de gimnasio desenfocado. Para revisar poses: `python3 herramientas/personaje.py /tmp/poses.png`.
+- `herramientas/ilustra.py`: utilidades de dibujo (splines, máscaras, sombreado, contornos).
+- `herramientas/avatar.py` (demostraciones de ejercicios) usa el mismo tono de piel, contorno, volumen y cabeza
+  con copete, de perfil.
+- `herramientas/retrato.py`: genera `perfil_personaje.png` (foto de perfil con el personaje).
+- `herramientas/host.py` es la versión anterior (plana); ya no se usa.
+
+Escena `host`: globo de diálogo con `kicker`, `title`, `body` y el personaje que habla y hace un gesto:
+- `pose`: "wave" (saluda; ideal para abrir), "present" (palma abierta), "hips" (manos en la cintura),
+  "thumbs" (👍), "flex" (doble bíceps; ideal para el CTA).
 - `expr`: "smile" (por defecto), "wow" (sorpresa; para datos impactantes o CTA), "wink" (guiño).
 - `talk`: segundos que habla (por defecto se calcula con el texto).
-Úsalo como narrador en algunos planos de cada video (apertura, explicación de reglas o conclusiones, cierre),
-no en todas las escenas. `perfil_personaje.png` es la foto de perfil alternativa con el personaje.
+Reglas: nunca dibujar gestos de mano que puedan leerse como ofensivos (por ejemplo un solo dedo levantado);
+para señalar usa la palma abierta. Úsalo como narrador en algunos planos de cada video (apertura, reglas o
+conclusiones, cierre), no en todas las escenas.
