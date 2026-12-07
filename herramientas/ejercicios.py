@@ -176,8 +176,8 @@ EX["nordico"] = dict(name="Curl nórdico", props=["floor", "anchor"], frames=[
     P(kfix=(300, 18), ta=32, t=32, ank=(180, 18), toe=(170, 46), sa=-118, ea=120)])
 
 EX["curl_femoral"] = dict(name="Curl femoral", props=["bench_low"], frames=[
-    P(hip=(300, 130), t=2, la=180, ka=4, sa=-82, ea=0),
-    P(hip=(300, 130), t=2, la=180, ka=112, sa=-82, ea=0)])
+    P(hip=(300, 130), t=2, la=180, ka=4, hand=(515, 100)),
+    P(hip=(300, 130), t=2, la=180, ka=112, hand=(515, 100))])
 
 EX["ext_cuadriceps"] = dict(name="Extensión de cuádriceps", props=["seat"], frames=[
     P(hip=(250, 160), t=95, la=0, ka=95, sa=-80, ea=25),
@@ -244,16 +244,31 @@ EX["hspu"] = dict(name="Flexión en pino", facing=-1, props=["floor", "wall"], f
     P(hip=(300, 265), t=-92, hand=(330, 10), la=88, ka=0, fa=60)])
 
 EX["muscle_up"] = dict(name="Muscle-up", props=["bar_mid"], frames=[
-    P(hip=(300, 105), t=90, hand=(300, 440), la=-90, ka=5),
-    P(hip=(285, 270), t=80, hand=(300, 440), la=-80, ka=25),
-    P(hip=(290, 350), t=70, hand=(300, 440), la=-95, ka=20),
-    P(hip=(295, 485), t=88, hand=(300, 440), la=-95, ka=10)])
+    P(hip=(300, 65), t=90, hand=(300, 400), la=-90, ka=5),
+    P(hip=(285, 230), t=80, hand=(300, 400), la=-80, ka=25),
+    P(hip=(290, 310), t=70, hand=(300, 400), la=-95, ka=20),
+    P(hip=(295, 445), t=88, hand=(300, 400), la=-95, ka=10)])
 
 EX["front_lever"] = dict(name="Front lever", props=["bar_high"], frames=[
     P(hip=(395, 405), t=178, hand=(300, 600), la=135, ka=130, fa=90),
     P(hip=(395, 405), t=178, hand=(300, 600), la=0, ka=0, fa=90)])
 
 EX["elev_laterales"] = dict(name="Elevaciones laterales", front=True, frames=[{}, {}])
+
+MUSCLES = {
+    "sentadilla": ("quads", "glutes"), "sentadilla_goblet": ("quads", "glutes"), "bulgara": ("quads", "glutes"),
+    "pistol": ("quads", "glutes"), "pmr": ("hams", "glutes"), "peso_muerto": ("hams", "glutes", "back"),
+    "hip_thrust": ("glutes", "hams"), "puente": ("glutes", "hams"), "nordico": ("hams",),
+    "curl_femoral": ("hams",), "ext_cuadriceps": ("quads",), "prensa": ("quads", "glutes"),
+    "pantorrilla": ("calves",), "lagartija": ("chest", "triceps", "delts"),
+    "lagartija_deficit": ("chest", "triceps", "delts"), "press_banca": ("chest", "triceps", "delts"),
+    "press_militar": ("delts", "triceps"), "fondos": ("chest", "triceps"), "dominada": ("back", "biceps"),
+    "remo_invertido": ("back", "biceps"), "remo_barra": ("back", "biceps"), "jalon": ("back", "biceps"),
+    "curl": ("biceps",), "ext_triceps": ("triceps",), "plancha": ("abs",), "hspu": ("delts", "triceps"),
+    "muscle_up": ("back", "chest", "triceps"), "front_lever": ("back", "abs"), "elev_laterales": ("delts",),
+}
+for _k, _m in MUSCLES.items():
+    EX[_k]["muscles"] = _m
 
 
 # ---------------------------------------------------------------- dibujo
@@ -309,7 +324,7 @@ def draw_props(d, T, s, ex, p, layer):
         if "bar_high" in props:
             _bar(d, T, 160, 600, 440, int(12 * s)); _post(d, T, s, 170, 600, -150); _post(d, T, s, 430, 600, -150)
         if "bar_mid" in props:
-            _bar(d, T, 160, 440, 440, int(12 * s)); _post(d, T, s, 170, 440, -150); _post(d, T, s, 430, 440, -150)
+            _bar(d, T, 160, 400, 440, int(12 * s)); _post(d, T, s, 170, 400, -150); _post(d, T, s, 430, 400, -150)
         if "bar_low" in props:
             _bar(d, T, 330, 245, 560, int(12 * s)); _post(d, T, s, 540, 245, 0)
         if "wall" in props:
@@ -366,36 +381,88 @@ def pose_at(ex, t, period=1.8):
     return solve(blend(fr[i], fr[i + 1], f), facing), (x / (n - 1) if n > 1 else 0)
 
 
-def draw_exercise(im, key, t, box, weighted=False):
-    """Dibuja el ejercicio `key` en el instante t dentro de box=(x0, y0, x1, y1) de pantalla."""
+PROP_PTS = {
+    "floor": [(None, 0)], "step": [(240, 0), (360, 44)], "bench_back": [(60, 0), (175, 104)],
+    "bench_thrust": [(70, 0), (190, 118)], "bench_flat": [(150, 0), (470, 118)], "bench_low": [(200, 0), (520, 112)],
+    "seat": [(180, 0), (380, 330)], "seat_high": [(230, 0), (450, 175)], "press_seat": [(60, 100), (235, 265)],
+    "pbars": [(180, 300), (440, 300)], "bar_high": [(160, 600), (440, 600)], "bar_mid": [(160, 400), (440, 400)],
+    "bar_low": [(330, 245), (560, 245), (540, 0)], "wall": [(250, 0)], "blocks": [(410, 0), (460, 48)],
+    "anchor": [(150, 0), (200, 40)],
+}
+
+
+def fit_box(key):
+    """Caja (x0, y0, x1, y1) del modelo que contiene todo el movimiento, para encuadrar el avatar."""
     ex = EX[key]
-    x0, y0, x1, y1 = box
-    s = min((x1 - x0) / 700, (y1 - y0) / 720)
-    ox = x0 + ((x1 - x0) - 700 * s) / 2
-    oy = y1 - 30 * s
+    if key in _FIT:
+        return _FIT[key]
+    if ex.get("front"):
+        _FIT[key] = (40, -10, 660, 520); return _FIT[key]
+    xs, ys = [], []
+    for k in range(24):
+        p, _ = pose_at(ex, k * 1.8 / 24)
+        for j in ("hip", "sh", "head", "knee", "knee2", "ank", "ank2", "toe", "toe2", "elb", "elb2", "hand", "hand2"):
+            xs.append(p[j][0]); ys.append(p[j][1])
+    m = 48
+    x0, x1, y0, y1 = min(xs) - m, max(xs) + m, min(ys) - m, max(ys) + m
+    for pr in ex.get("props", []):
+        for (x, y) in PROP_PTS.get(pr, []):
+            if x is not None:
+                x0, x1 = min(x0, x - 12), max(x1, x + 12)
+            y0, y1 = min(y0, y - 12), max(y1, y + 12)
+    _FIT[key] = (x0, y0, x1, y1)
+    return _FIT[key]
+
+
+_FIT = {}
+
+
+def draw_exercise(im, key, t, box, weighted=False, avatar=True):
+    """Dibuja el ejercicio `key` en el instante t dentro de box=(x0, y0, x1, y1) de `im`.
+    avatar=True: avatar musculoso con el músculo trabajado resaltado; False: figura de palitos."""
+    from PIL import Image
+    import avatar as AV
+    ex = EX[key]
+    x0, y0, x1, y1 = [int(v) for v in box]
+    cw, ch = x1 - x0, y1 - y0
+    SS = 2
+    canvas = Image.new("RGBA", (cw * SS, ch * SS), (0, 0, 0, 0))
+    fx0, fy0, fx1, fy1 = fit_box(key)
+    s = SS * min(cw / (fx1 - fx0), ch / (fy1 - fy0), 1.6 * min(cw / 700, ch / 720))
+    ox = (cw * SS - (fx1 - fx0) * s) / 2 - fx0 * s
+    oy = (ch * SS + (fy1 - fy0) * s) / 2 + fy0 * s
     T = lambda q: (ox + q[0] * s, oy - q[1] * s)
-    d = _ND(ImageDraw.Draw(im))
+    d = _ND(ImageDraw.Draw(canvas))
+    muscles = ex.get("muscles", ())
     if ex.get("front"):
         u = (1 - math.cos(2 * math.pi * (t / 1.8))) / 2
-        draw_front(d, T, s, u); return
-    p, _ = pose_at(ex, t)
-    w = int(24 * s); wt = int(34 * s)
-    draw_props(d, T, s, ex, p, "back")
-    d.line([T(p["hip"]), T(p["knee2"]), T(p["ank2"]), T(p["toe2"])], fill=FAR, width=w, joint="curve")
-    d.line([T(p["sh"]), T(p["elb2"]), T(p["hand2"])], fill=FAR, width=w, joint="curve")
-    d.line([T(p["hip"]), T(p["sh"])], fill=FG, width=wt)
-    hx, hy = p["head"]
-    d.ellipse([T((hx - HEAD_R, hy + HEAD_R)), T((hx + HEAD_R, hy - HEAD_R))], fill=FG)
-    d.line([T(p["hip"]), T(p["knee"]), T(p["ank"]), T(p["toe"])], fill=FG, width=w, joint="curve")
-    d.line([T(p["sh"]), T(p["elb"]), T(p["hand"])], fill=FG, width=w, joint="curve")
-    for j in ("hip", "knee", "sh", "elb"):
-        q = T(p[j]); r = w * 0.55
-        d.ellipse([q[0] - r, q[1] - r, q[0] + r, q[1] + r], fill=FG)
-    draw_props(d, T, s, ex, p, "front")
-    if weighted:
-        hp = p["hip"]; c = (hp[0] - 10, hp[1] - 95)
-        d.line([T(hp), T((c[0], c[1] + 40))], fill=EQ, width=max(2, int(4 * s)))
-        d.ellipse([T((c[0] - 40, c[1] + 40)), T((c[0] + 40, c[1] - 40))], outline=EQ, width=int(12 * s))
+        d.line([T((-40, 0)), T((740, 0))], fill=EQ_D, width=max(2, int(4 * s)))
+        AV.draw_front(canvas, T, s, -78 + 78 * u, muscles, u)
+    else:
+        p, prog = pose_at(ex, t)
+        draw_props(d, T, s, ex, p, "back")
+        if avatar:
+            AV.draw_side(canvas, T, s, p, ex.get("facing", 1), muscles, prog)
+        else:
+            w = int(24 * s); wt = int(34 * s)
+            d.line([T(p["hip"]), T(p["knee2"]), T(p["ank2"]), T(p["toe2"])], fill=FAR, width=w, joint="curve")
+            d.line([T(p["sh"]), T(p["elb2"]), T(p["hand2"])], fill=FAR, width=w, joint="curve")
+            d.line([T(p["hip"]), T(p["sh"])], fill=FG, width=wt)
+            hx, hy = p["head"]
+            d.ellipse([T((hx - HEAD_R, hy + HEAD_R)), T((hx + HEAD_R, hy - HEAD_R))], fill=FG)
+            d.line([T(p["hip"]), T(p["knee"]), T(p["ank"]), T(p["toe"])], fill=FG, width=w, joint="curve")
+            d.line([T(p["sh"]), T(p["elb"]), T(p["hand"])], fill=FG, width=w, joint="curve")
+        d = _ND(ImageDraw.Draw(canvas))
+        draw_props(d, T, s, ex, p, "front")
+        if weighted:
+            hp = p["hip"]; c = (hp[0] - 10, hp[1] - 95)
+            d.line([T(hp), T((c[0], c[1] + 40))], fill=EQ, width=max(2, int(4 * s)))
+            d.ellipse([T((c[0] - 40, c[1] + 40)), T((c[0] + 40, c[1] - 40))], outline=EQ, width=int(12 * s))
+    small = canvas.reduce(SS)
+    if im.mode == "RGBA":
+        im.alpha_composite(small, (x0, y0))
+    else:
+        im.paste(small, (x0, y0), small)
 
 
 def check_anatomy():

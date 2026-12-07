@@ -259,19 +259,30 @@ def build_scene(sc):
             d.text((X0 + F_STAT.getlength(txt) + 20, sy + 150), unit, font=F_CARD, fill=FG)
         anim = ("fx", fx)
     elif t == "demo":
-        # muestra animada de un ejercicio: kicker (día), nombre, dosis, etiqueta, figura, tip
-        L.append((text_layer(sc["kicker"], F_KICK, ACC, 44), X0, y, 0.0)); y += 70
+        # muestra animada de un ejercicio: kicker (día), nombre, dosis, músculos, avatar, tip
+        y = 300
+        L.append((text_layer(sc["kicker"], F_KICK, ACC, 44), X0, y, 0.0)); y += 66
         name = sc.get("title") or EJERCICIOS[sc["ex"]]["name"]
         tl = text_layer(name, F_TITLE, FG, 96)
-        L.append((tl, X0, y, 0.08)); y += tl.height + 10
+        L.append((tl, X0, y, 0.08)); y += tl.height + 6
         tag = sc.get("tag", "GYM"); tc = ACC if tag == "CAL" else BLUE
         row = Image.new("RGBA", (MAXW, 70), (0, 0, 0, 0)); d = ImageDraw.Draw(row)
         tw = F_SMALL.getlength(tag) + 28
         d.rounded_rectangle([0, 10, tw, 56], radius=10, outline=tc, width=3)
         d.text((14, 14), tag, font=F_SMALL, fill=tc)
         d.text((tw + 24, 6), sc["dose"], font=F_BODY, fill=ACC)
-        L.append((row, X0, y, 0.15)); y += 90
-        box = (X0 - 10, y, XMAX + 10, y + 660)
+        L.append((row, X0, y, 0.15)); y += 78
+        from avatar import MUSCLE_NAMES
+        mus = EJERCICIOS[sc["ex"]].get("muscles", ())
+        if mus:
+            txt = "TRABAJA: " + " · ".join(MUSCLE_NAMES[m].upper() for m in mus)
+            pw = int(F_KICK.getlength(txt)) + 76
+            pill = Image.new("RGBA", (pw, 60), (0, 0, 0, 0)); dp = ImageDraw.Draw(pill)
+            dp.rounded_rectangle([0, 0, pw - 1, 59], radius=30, fill=(200, 255, 61, 40), outline=ACC + (255,), width=3)
+            dp.ellipse([20, 22, 36, 38], fill=ACC)
+            dp.text((50, 31), txt, font=F_KICK, fill=ACC, anchor="lm")
+            L.append((pill, X0, y, 0.25)); y += 78
+        box = (X0 - 10, y, XMAX + 10, y + max(600, 1390 - y))
         panel = Image.new("RGBA", (box[2] - box[0], box[3] - box[1]), (0, 0, 0, 0))
         ImageDraw.Draw(panel).rounded_rectangle([0, 0, panel.width - 1, panel.height - 1], radius=36, fill=(22, 25, 31, 255))
         L.append((panel, box[0], box[1], 0.0))
