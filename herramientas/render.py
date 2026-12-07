@@ -258,6 +258,40 @@ def build_scene(sc):
             d.text((X0, sy), txt, font=F_STAT, fill=ACC)
             d.text((X0 + F_STAT.getlength(txt) + 20, sy + 150), unit, font=F_CARD, fill=FG)
         anim = ("fx", fx)
+    elif t == "host":
+        # el narrador del canal, de frente, con globo de diálogo
+        from host import draw_host
+        BW = 980; PADX = 46; IW = BW - 2 * PADX
+        parts = []
+        if sc.get("kicker"):
+            parts.append(text_layer(sc["kicker"], F_KICK, ACC, 44, maxw=IW))
+        if sc.get("title"):
+            parts.append(text_layer(sc["title"], F_TITLE, FG, 96, maxw=IW))
+        if sc.get("body"):
+            parts.append(text_layer(sc["body"], F_BODY, (214, 218, 226), 70, maxw=IW))
+        gaps = [14, 22, 0]
+        bh = 44 + sum(pp.height for pp in parts) + sum(gaps[:len(parts) - 1]) + 40
+        bub = Image.new("RGBA", (BW, bh + 80), (0, 0, 0, 0)); db = ImageDraw.Draw(bub)
+        tail = [(BW * 0.50, bh - 6), (BW * 0.62, bh - 6), (BW * 0.50, bh + 72)]
+        db.polygon(tail, fill=(30, 33, 41, 255), outline=ACC + (255,), width=5)
+        db.rounded_rectangle([2, 2, BW - 3, bh - 3], radius=44, fill=(30, 33, 41, 255), outline=ACC + (255,), width=5)
+        db.polygon([(BW * 0.50 + 4, bh - 10), (BW * 0.62 - 6, bh - 10), (BW * 0.50 + 4, bh + 58)], fill=(30, 33, 41, 255))
+        yy = 44
+        for k_, pp in enumerate(parts):
+            bub.paste(pp, (PADX, yy), pp); yy += pp.height + (gaps[k_] if k_ < len(parts) - 1 else 0)
+        by0 = 262
+        L.append((bub, (W - BW) // 2, by0, 0.05))
+        head_top = int(min(max(by0 + bh + 110, 780), 1010))
+        talk = min(float(sc.get("talk", 0.7 + len(" ".join(str(sc.get(k_, "")) for k_ in ("title", "body")).split()) / 3.0)), 30)
+        def fx(im, t, head_top=head_top, pose=sc.get("pose", "hips"), expr=sc.get("expr", "smile"), talk=talk):
+            oy = head_top + (1 - ease(t / 0.45)) * 320
+            top = int(oy - 300)
+            rh = H - top
+            can = Image.new("RGBA", (W * 2, rh * 2), (0, 0, 0, 0))
+            draw_host(can, t, (540, oy - top), 1.0, pose=pose, expr=expr, talk_until=talk, ss=2)
+            small = can.reduce(2)
+            im.paste(small, (0, top), small)
+        anim = ("fx", fx)
     elif t == "demo":
         # muestra animada de un ejercicio: kicker (día), nombre, dosis, músculos, avatar, tip
         y = 300
@@ -396,7 +430,7 @@ def frame(L, anim, t, brand):
             im.paste(r, (pos[0], pos[1]), r)
     return im
 
-ANIM_S = {"demo": 99, "myth": 3.0, "versus": 5.0, "stat": 2.0, "hook2": 3.0, "rank": 1.2}
+ANIM_S = {"host": 99, "demo": 99, "myth": 3.0, "versus": 5.0, "stat": 2.0, "hook2": 3.0, "rank": 1.2}
 
 def scene_events(sc):
     t = sc["type"]

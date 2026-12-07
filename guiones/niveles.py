@@ -1,4 +1,4 @@
-# Serie "Rutina semanal por nivel" (1 video por nivel), con demostración animada de cada ejercicio.
+# Serie "Rutina semanal por nivel" (1 video por nivel). Narra el personaje del canal (escenas host).
 # Rutinas diseñadas a partir de la evidencia (frecuencia, volumen, cercanía al fallo, descanso);
 # no son el protocolo exacto de un estudio.
 
@@ -26,16 +26,16 @@ def demos(days):
     return out
 
 def video(slug, nivel_n, nivel, perfil, reglas, days, resumen, progreso, cta):
-    return {"slug": slug + "_v3", "scenes": [
-        {"type": "hook2", "title": f"Rutina semanal: *nivel {nivel}*",
-         "body": f"Nivel {nivel_n} de 4 · calistenia + gym · con demostración de cada ejercicio"},
-        {"type": "text", "kicker": "¿ES TU NIVEL?", "title": perfil[0], "body": perfil[1]},
-        {"type": "text", "kicker": "LAS REGLAS DE ESTE NIVEL", "title": reglas[0], "body": reglas[1]},
+    return {"slug": slug + "_v4", "scenes": [
+        {"type": "host", "pose": "wave", "kicker": f"NIVEL {nivel_n} DE 4",
+         "title": f"Rutina semanal: *nivel {nivel}*", "body": "Calistenia + gym, armada con meta-análisis."},
+        {"type": "host", "pose": "present", "kicker": "¿ES TU NIVEL?", "title": perfil[0], "body": perfil[1]},
+        {"type": "host", "pose": "hips", "kicker": "LAS REGLAS DE ESTE NIVEL", "title": reglas[0], "body": reglas[1]},
         *demos(days),
-        {"type": "text", "kicker": "TU SEMANA", "title": "Guárdalo para *no perderte*", "body": resumen},
-        {"type": "text", "kicker": "SUBE DE NIVEL CUANDO…", "title": progreso[0], "body": progreso[1]},
+        {"type": "host", "pose": "thumbs", "expr": "wink", "kicker": "TU SEMANA", "title": "Guárdalo para *no perderte*", "body": resumen},
+        {"type": "host", "pose": "present", "kicker": "SUBE DE NIVEL CUANDO…", "title": progreso[0], "body": progreso[1]},
         {"type": "cite", "refs": REFS},
-        {"type": "cta", "title": cta[0], "body": cta[1]},
+        {"type": "host", "pose": "flex", "expr": "wow", "title": cta[0], "body": cta[1], "talk": 2.6},
     ]}
 
 
