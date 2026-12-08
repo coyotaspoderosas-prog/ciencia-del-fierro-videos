@@ -40,9 +40,16 @@ Estilo: ilustración vectorial semirrealista (sombras por planos, luces suaves, 
   cuerpo por pose) que se animan encima: respira, parpadea, mueve la boca al hablar, inclina un poco la cabeza
   y en "wave" mueve la mano. `paste_host(im, t, origen, k, pose, expr, talk_until)`; `backdrop_layer()` es el
   set de gimnasio desenfocado. Para revisar poses: `python3 herramientas/personaje.py /tmp/poses.png`.
+- `herramientas/cuerpo.py`: el cuerpo es UNA sola pieza: campos de distancia unidos suavemente (cuello,
+  trapecios, torso, deltoides, brazo, antebrazo, mano) y luz calculada con las normales del mapa de alturas.
+  Contorno sólo en la silueta y donde un brazo pasa por delante. Proporciones realistas (brazo 400, antebrazo
+  350 con cabeza ≈ 370). Poses en `ARM_POSES`; se dibuja a escala 0.66 en la escena `host`.
+- `herramientas/cara.py`: rostro, orejas y cabello con la misma luz por normales (volúmenes de frente, cejas,
+  pómulos, nariz, labios, mentón). Ojos, cejas y bocas se pintan encima (personaje.py).
 - `herramientas/ilustra.py`: utilidades de dibujo (splines, máscaras, sombreado, contornos).
-- `herramientas/avatar.py` (demostraciones de ejercicios) usa el mismo tono de piel, contorno, volumen y cabeza
-  con copete, de perfil.
+- `herramientas/avatar.py` (demostraciones de ejercicios) usa el mismo tono de piel y cabeza con copete; cada
+  miembro se dibuja de una sola pieza (`Painter.begin()/end()`: sin contornos internos, volumen y un contorno
+  exterior que se desvanece en la unión con el cuerpo). No dibujar articulaciones como bolas sueltas.
 - `herramientas/retrato.py`: genera `perfil_personaje.png` (foto de perfil con el personaje).
 - `herramientas/host.py` es la versión anterior (plana); ya no se usa.
 

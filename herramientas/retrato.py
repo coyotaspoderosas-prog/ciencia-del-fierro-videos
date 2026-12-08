@@ -18,7 +18,7 @@ def retrato(path):
     glow = glow.filter(ImageFilter.GaussianBlur(150))
     bg = Image.composite(Image.new("RGB", (S, S), (62, 84, 28)), bg, glow.point(lambda v: int(v * 0.75)))
     fig = bg.copy()
-    P.paste_host(fig, 0.5, (540, 190), 0.84, pose="flex", expr="smile")
+    P.paste_host(fig, 0.5, (540, 250), 0.6, pose="flex", expr="smile")
     m = Image.new("L", (S * 4, S * 4), 0)
     ImageDraw.Draw(m).ellipse([4 * 34, 4 * 34, 4 * (S - 34), 4 * (S - 34)], fill=255)
     m = m.resize((S, S), Image.LANCZOS)

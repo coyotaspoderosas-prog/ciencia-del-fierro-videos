@@ -286,7 +286,7 @@ def build_scene(sc):
         talk = min(float(sc.get("talk", 0.7 + len(" ".join(str(sc.get(k_, "")) for k_ in ("title", "body")).split()) / 3.0)), 30)
         def fx(im, t, head_top=head_top, pose=sc.get("pose", "hips"), expr=sc.get("expr", "smile"), talk=talk):
             oy = head_top + (1 - ease(t / 0.45)) * 320
-            paste_host(im, t, (540, int(oy)), 0.8, pose=pose, expr=expr, talk_until=talk)
+            paste_host(im, t, (540, int(oy)), 0.66, pose=pose, expr=expr, talk_until=talk)
         anim = ("fx", fx)
     elif t == "demo":
         # muestra animada de un ejercicio: kicker (día), nombre, dosis, músculos, avatar, tip
@@ -490,6 +490,9 @@ def render_video(v, outdir, only_preview=False):
             frame(L, anim, max(3.0, ANIM_S.get(sc["type"], 0) + 0.6), brand).save(f"{outdir}/{v['slug']}_s{i+1}.jpg", quality=90)
             continue
         part = f"{outdir}/{v['slug']}_p{i:02d}.mp4"; tmp = part + ".tmp.mp4"
+        only = os.environ.get("ONLY_TYPES")          # p. ej. ONLY_TYPES=host: reusa las demás escenas ya hechas
+        if only and sc["type"] not in only.split(",") and os.path.exists(part):
+            parts.append(part); continue
         nf = int(round(du * FPS)); anim_frames = int(ANIM_S.get(sc["type"], 2.2) * FPS) + 1
         cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
                "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", "-r", str(FPS), tmp]

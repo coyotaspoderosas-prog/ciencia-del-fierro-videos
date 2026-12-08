@@ -6,6 +6,7 @@ Los músculos trabajados se pintan en verde lima con una intensidad que sigue la
 """
 import math
 from functools import lru_cache
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageChops
 
 FD = "/usr/share/fonts/opentype/inter/"
@@ -123,24 +124,33 @@ def _logo(px):
 
 
 class Painter:
+    """Dibuja sobre el lienzo. Entre begin() y end() las piezas de un miembro van a una capa propia sin
+    contornos internos; end() les da volumen y UN solo contorno exterior (que se desvanece en la unión con
+    el cuerpo), para que cada miembro se vea de una sola pieza."""
+
     def __init__(self, canvas, T, s):
         self.c = canvas
         self.d = ImageDraw.Draw(canvas)
         self.T = T
         self.s = s
+        self.layer = None
+
+    def _target(self):
+        return self.layer if self.layer is not None else self.c
 
     def poly(self, pts, fill, outline=None, w=0):
         P = [self.T(p) for p in pts]
+        tgt = self._target()
         if len(fill) == 4:                              # translúcido: se mezcla sobre lo ya dibujado
             xs = [q[0] for q in P]; ys = [q[1] for q in P]
             x0, y0 = max(0, int(min(xs)) - 2), max(0, int(min(ys)) - 2)
-            x1, y1 = min(self.c.width, int(max(xs)) + 3), min(self.c.height, int(max(ys)) + 3)
+            x1, y1 = min(tgt.width, int(max(xs)) + 3), min(tgt.height, int(max(ys)) + 3)
             if x1 - x0 < 1 or y1 - y0 < 1:
                 return
             lay = Image.new("RGBA", (x1 - x0, y1 - y0), (0, 0, 0, 0))
             ImageDraw.Draw(lay).polygon([(x - x0, y - y0) for x, y in P], fill=fill)
-            self.c.alpha_composite(lay, (x0, y0))
-        elif outline and w:
+            tgt.alpha_composite(lay, (x0, y0))
+        elif outline and w and self.layer is None:
             self.d.polygon(P, fill=fill, outline=outline, width=max(1, int(w * self.s)))
         else:
             self.d.polygon(P, fill=fill)
@@ -151,13 +161,49 @@ class Painter:
 
     def circle(self, c, r, fill, outline=None, w=0):
         x, y = self.T(c); R = r * self.s
-        if outline and w:
+        if outline and w and self.layer is None:
             self.d.ellipse([x - R, y - R, x + R, y + R], fill=fill, outline=outline, width=max(1, int(w * self.s)))
         else:
             self.d.ellipse([x - R, y - R, x + R, y + R], fill=fill)
 
     def line(self, pts, fill, w):
         self.d.line([self.T(p) for p in pts], fill=fill, width=max(1, int(w * self.s)), joint="curve")
+
+    def begin(self):
+        self.layer = Image.new("RGBA", self.c.size, (0, 0, 0, 0))
+        self._d0 = self.d
+        self.d = ImageDraw.Draw(self.layer)
+
+    def end(self, attach=None, r0=18.0, r1=24.0, depth=7.0, dark=0.42, light=0.2, line=None, w=2.2):
+        lay, self.layer, self.d = self.layer, None, self._d0
+        bb = lay.getchannel("A").getbbox()
+        if not bb:
+            return
+        dpx = max(2, int(depth * self.s))
+        wpx = max(1, int(w * self.s))
+        pad = 2 * dpx + wpx + 6
+        box = (max(0, bb[0] - pad), max(0, bb[1] - pad), min(lay.width, bb[2] + pad), min(lay.height, bb[3] + pad))
+        crop = lay.crop(box)
+        m = crop.getchannel("A")
+        bl = ImageFilter.GaussianBlur(dpx * 0.6)
+        shd = ImageChops.multiply(ImageChops.subtract(m, ImageChops.offset(m, -dpx, -dpx)).filter(bl), m)
+        hil = ImageChops.multiply(ImageChops.subtract(m, ImageChops.offset(m, dpx, dpx)).filter(bl), m)
+        for col, msk, k in (((58, 28, 16), shd, dark), ((255, 236, 214), hil, light)):
+            sl = Image.new("RGBA", m.size, col + (0,))
+            sl.putalpha(msk.point(lambda v, k=k: int(v * k)))
+            crop.alpha_composite(sl)
+        crop.putalpha(m)
+        ring = ImageChops.subtract(m.filter(ImageFilter.MaxFilter(2 * (wpx // 2) + 1)), m)
+        if attach is not None:
+            ax, ay = self.T(attach)
+            yy, xx = np.mgrid[box[1]:box[3], box[0]:box[2]]
+            dist = np.hypot(xx - ax, yy - ay) / self.s
+            fade = np.clip((dist - r0) / max(1.0, r1 - r0), 0, 1)
+            ring = Image.fromarray((np.asarray(ring, np.float32) * fade).astype(np.uint8), "L")
+        ol = Image.new("RGBA", m.size, (line or SKIN_LINE) + (0,))
+        ol.putalpha(ring)
+        self.c.alpha_composite(crop, box[:2])
+        self.c.alpha_composite(ol, box[:2])
 
     def shade(self, shapes, depth=7.0, dark=0.42, light=0.2):
         """Volumen de ilustración: sombra suave en los bordes de abajo-derecha y luz en los de arriba-izquierda
@@ -259,6 +305,7 @@ def draw_side(canvas, T, s, p, facing, muscles=(), pulse=0.5):
         nt, ns = n_limb(hip, kn), n_limb(kn, an)
         th_hl = ("ant", _hl_col(muscles, "quads", pulse, far)) if "quads" in muscles else \
                 (("post", _hl_col(muscles, "hams", pulse, far)) if "hams" in muscles else None)
+        pt.begin()
         shin = _limb(pt, kn, an, "sh", ns, skin, SKIN_LINE,
                      ("post", _hl_col(muscles, "calves", pulse, far)) if "calves" in muscles else None)
         thigh = _limb(pt, hip, kn, "th", nt, skin, SKIN_LINE, th_hl)
@@ -268,7 +315,6 @@ def draw_side(canvas, T, s, p, facing, muscles=(), pulse=0.5):
         # shorts: mitad superior del muslo
         shorts = _limb_shape(hip, kn, lambda t: tuple(x + 3 for x in PROFILES["th"](t)), nt, 0.0, 0.46)
         pt.poly(shorts, SHORTS_FAR if far else SHORTS, SHIRT_LINE, 2)
-        pt.shade([("poly", shin), ("poly", thigh), ("circle", kn, 17), ("poly", shorts)], 8, 0.36 if far else 0.42)
         # tenis
         fv, _ = _unit(an, toe)
         up = _rot(fv, 90 * facing)
@@ -278,9 +324,9 @@ def draw_side(canvas, T, s, p, facing, muscles=(), pulse=0.5):
                 (tip[0] + up[0] * 6, tip[1] + up[1] * 6), (an[0] + up[0] * 15, an[1] + up[1] * 15),
                 (heel[0] + up[0] * 12, heel[1] + up[1] * 12)]
         pt.poly(shoe, SHOE_FAR if far else SHOE, SHIRT_LINE, 2)
-        pt.shade([("poly", shoe)], 4, 0.3, 0.1)
         pt.line([(heel[0] - up[0] * 8, heel[1] - up[1] * 8), (tip[0] - up[0] * 8, tip[1] - up[1] * 8)],
                 SOLE if not far else HLF_LO, 4)
+        pt.end(attach=hip, r0=24, r1=34, depth=8, dark=0.36 if far else 0.42)
 
     def arm(sfx, far):
         sh, el, ha = p["sh"], p["elb" + sfx], p["hand" + sfx]
@@ -289,6 +335,7 @@ def draw_side(canvas, T, s, p, facing, muscles=(), pulse=0.5):
         ua_hl = ("ant", _hl_col(muscles, "biceps", pulse, far)) if "biceps" in muscles else \
                 (("post", _hl_col(muscles, "triceps", pulse, far)) if "triceps" in muscles else None)
         dcol = _hl_col(muscles, "delts", pulse, far)
+        pt.begin()
         pt.circle(sh, 23, dcol or skin, SKIN_LINE, 2)
         fore = _limb(pt, el, ha, "fa", nf, skin, SKIN_LINE)
         upper = _limb(pt, sh, el, "ua", nu, skin, SKIN_LINE, ua_hl)
@@ -297,8 +344,7 @@ def draw_side(canvas, T, s, p, facing, muscles=(), pulse=0.5):
             pt.circle(sh, 21, dcol)
         pt.circle(el, 13, skin)
         pt.circle(ha, 12.5, skin, SKIN_LINE, 2)
-        pt.shade([("circle", sh, 23), ("poly", fore), ("poly", upper), ("circle", el, 13), ("circle", ha, 12.5)],
-                 6.5, 0.36 if far else 0.42)
+        pt.end(attach=sh, r0=14, r1=24, depth=6.5, dark=0.36 if far else 0.42)
 
     # lado lejano
     leg("2", True)
@@ -308,6 +354,7 @@ def draw_side(canvas, T, s, p, facing, muscles=(), pulse=0.5):
     prof_t = lambda t: (_pw(TORSO_ANT, t), _pw(TORSO_POST, t))
     # glúteos
     # cuello
+    pt.begin()
     pt.line([sh, (sh[0] + tv[0] * 32, sh[1] + tv[1] * 32)], NECK, 26)
     # camiseta (tronco completo) y shorts (parte baja)
     torso = _limb_shape(hip, sh, prof_t, n_torso)
@@ -325,7 +372,7 @@ def draw_side(canvas, T, s, p, facing, muscles=(), pulse=0.5):
         col = _hl_col(muscles, name, pulse)
         if col:
             pt.poly(_limb_shape(hip, sh, prof_t, n_torso, a0, a1, side, inset=3), col)
-    pt.shade([("poly", torso), ("poly", shorts), ("circle", gl, 26)], 11, 0.45, 0.16)
+    pt.end(depth=11, dark=0.45, light=0.16, line=SHIRT_LINE, w=2.4)
     # ribete lima del cuello de la camiseta
     pt.line([(sh[0] + n_torso[0] * 20 - tv[0] * 4, sh[1] + n_torso[1] * 20 - tv[1] * 4),
              (sh[0] + n_torso[0] * 4 + tv[0] * 6, sh[1] + n_torso[1] * 4 + tv[1] * 6)], ACC, 3)
@@ -347,18 +394,26 @@ def draw_front(canvas, T, s, arm_deg, muscles=("delts",), pulse=0.5):
     pt = Painter(canvas, T, s)
     cx = 350
     up = (0, 1)
-    # piernas
+    # piernas (cada una de una sola pieza)
     for side in (-1, 1):
         hip = (cx + side * 30, 252); kn = (cx + side * 36, 132); an = (cx + side * 38, 18)
         n = (side, 0)
-        pt.poly(_limb_shape(kn, an, lambda t: (_lerp(15, 9, t) + 6 * _bump(t, 0.28, 0.3), _lerp(15, 9, t) + 6 * _bump(t, 0.28, 0.3)), n), SKIN, SKIN_LINE, 2.2)
-        pt.poly(_limb_shape(hip, kn, lambda t: (_lerp(31, 17, t) + 7 * _bump(t, 0.45, 0.4), _lerp(26, 16, t) + 5 * _bump(t, 0.4, 0.4)), n), SKIN, SKIN_LINE, 2.2)
+        pt.begin()
+        pt.poly(_limb_shape(kn, an, lambda t: (_lerp(15, 9, t) + 6 * _bump(t, 0.28, 0.3), _lerp(15, 9, t) + 6 * _bump(t, 0.28, 0.3)), n), SKIN)
+        pt.poly(_limb_shape(hip, kn, lambda t: (_lerp(31, 17, t) + 7 * _bump(t, 0.45, 0.4), _lerp(26, 16, t) + 5 * _bump(t, 0.4, 0.4)), n), SKIN)
         pt.circle(kn, 17, SKIN)
-        pt.poly([(an[0] - 16, 30), (an[0] + 16, 30), (an[0] + 20, 2), (an[0] - 20, 2)], SHOE, SHIRT_LINE, 2)
+        pt.poly([(an[0] - 16, 30), (an[0] + 16, 30), (an[0] + 20, 2), (an[0] - 20, 2)], SHOE)
         pt.line([(an[0] - 19, 4), (an[0] + 19, 4)], SOLE, 4)
-    # shorts
-    pt.poly([(cx - 62, 275), (cx + 62, 275), (cx + 70, 190), (cx + 8, 190), (cx, 225), (cx - 8, 190), (cx - 70, 190)], SHORTS, SHIRT_LINE, 2)
-    # brazos
+        pt.end(attach=hip, r0=30, r1=44, depth=7)
+    # shorts y tronco en V (camiseta)
+    pt.begin()
+    pt.poly([(cx - 62, 275), (cx + 62, 275), (cx + 70, 190), (cx + 8, 190), (cx, 225), (cx - 8, 190), (cx - 70, 190)], SHORTS)
+    torso = [(cx - 48, 262), (cx + 48, 262), (cx + 60, 330), (cx + 84, 392), (cx + 58, 420),
+             (cx - 58, 420), (cx - 84, 392), (cx - 60, 330)]
+    pt.poly(torso, SHIRT)
+    pt.line([(cx - 50, 268), (cx + 50, 268)], ACC, 3)
+    pt.end(depth=10, dark=0.45, light=0.16, line=SHIRT_LINE, w=2.4)
+    # brazos con el deltoides integrado (se funden con el hombro, sin bolas sueltas)
     for side in (-1, 1):
         shp = (cx + side * 66, 398)
         r = math.radians(arm_deg)
@@ -367,27 +422,21 @@ def draw_front(canvas, T, s, arm_deg, muscles=("delts",), pulse=0.5):
         ha = (el[0] + v[0] * 95, el[1] + v[1] * 95)
         n = (-v[1] * side, v[0] * side)
         n = n if n[1] >= 0 else (-n[0], -n[1])
-        pt.poly(_limb_shape(el, ha, PROFILES["fa"], n), SKIN, SKIN_LINE, 2.2)
-        pt.poly(_limb_shape(shp, el, PROFILES["ua"], n), SKIN, SKIN_LINE, 2.2)
+        pt.begin()
+        pt.poly(_limb_shape(el, ha, PROFILES["fa"], n), SKIN)
+        pt.poly(_limb_shape(shp, el, PROFILES["ua"], n), SKIN)
         pt.circle(el, 13, SKIN)
-        pt.circle(ha, 12.5, SKIN, SKIN_LINE, 2)
-        pt.shade([("poly", _limb_shape(el, ha, PROFILES["fa"], n)), ("poly", _limb_shape(shp, el, PROFILES["ua"], n)),
-                  ("circle", el, 13), ("circle", ha, 12.5)], 6.5)
+        pt.circle(ha, 12.5, SKIN)
+        dcol = _hl_col(muscles, "delts", pulse) or SKIN
+        dc = (cx + side * 68, 400)
+        pt.circle(dc, 24, dcol)
+        pt.end(attach=(cx + side * 52, 404), r0=16, r1=30, depth=6.5)
         d0 = (ha[0] - v[1] * 22, ha[1] + v[0] * 22); d1 = (ha[0] + v[1] * 22, ha[1] - v[0] * 22)
+        pt.begin()
         pt.line([d0, d1], (150, 158, 172), 9)
         for dd in (d0, d1):
             pt.circle(dd, 11, (150, 158, 172))
-    # tronco en V (camiseta)
-    torso = [(cx - 48, 262), (cx + 48, 262), (cx + 60, 330), (cx + 84, 392), (cx + 58, 420),
-             (cx - 58, 420), (cx - 84, 392), (cx - 60, 330)]
-    pt.poly(torso, SHIRT, SHIRT_LINE, 2.5)
-    pt.shade([("poly", torso)], 10, 0.45, 0.16)
-    pt.line([(cx - 50, 268), (cx + 50, 268)], ACC, 3)
-    # deltoides
-    for side in (-1, 1):
-        col = _hl_col(muscles, "delts", pulse) or SKIN
-        pt.circle((cx + side * 70, 400), 27, col, SKIN_LINE, 2)
-        pt.shade([("circle", (cx + side * 70, 400), 27)], 7)
+        pt.end(depth=3, dark=0.35, light=0.25, line=SHIRT_LINE, w=1.8)
     # cuello y cabeza de frente
     pt.line([(cx, 415), (cx, 445)], NECK, 30)
     face = [(cx + x, 466 + y) for x, y in [(0, 30), (20, 27), (28, 16), (29, 0), (26, -14), (18, -26), (8, -32), (0, -33),
