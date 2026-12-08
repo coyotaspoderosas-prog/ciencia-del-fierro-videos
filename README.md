@@ -38,12 +38,12 @@ Serie "Rutina semanal por nivel": `guiones/niveles.py` → `niveles/` (programad
 Estilo: ilustración vectorial semirrealista (sombras por planos, luces suaves, contorno café, luz de borde lima).
 - `herramientas/personaje.py`: el personaje de frente, armado con piezas pre-dibujadas (cabeza, ojos, bocas,
   cuerpo por pose) que se animan encima: respira, parpadea, mueve la boca al hablar, inclina un poco la cabeza
-  y en "wave" mueve la mano. `paste_host(im, t, origen, k, pose, expr, talk_until)`; `backdrop_layer()` es el
+  y en "wave" mueve la mano. `paste_host(im, t, origen, k, pose, expr, level=nivel_de_voz)`; `backdrop_layer()` es el
   set de gimnasio desenfocado. Para revisar poses: `python3 herramientas/personaje.py /tmp/poses.png`.
 - `herramientas/cuerpo.py`: el cuerpo es UNA sola pieza: campos de distancia unidos suavemente (cuello,
   trapecios, torso, deltoides, brazo, antebrazo, mano) y luz calculada con las normales del mapa de alturas.
   Contorno sólo en la silueta y donde un brazo pasa por delante. Proporciones realistas (brazo 400, antebrazo
-  350 con cabeza ≈ 370). Poses en `ARM_POSES`; se dibuja a escala 0.66 en la escena `host`.
+  350 con cabeza ≈ 370). Poses en `ARM_POSES`; se dibuja a escala 0.72 en la escena `host` (render.py: HOST_K, HOST_TOP).
 - `herramientas/cara.py`: rostro, orejas y cabello con la misma luz por normales (volúmenes de frente, cejas,
   pómulos, nariz, labios, mentón). Ojos, cejas y bocas se pintan encima (personaje.py).
 - `herramientas/ilustra.py`: utilidades de dibujo (splines, máscaras, sombreado, contornos).
@@ -53,11 +53,19 @@ Estilo: ilustración vectorial semirrealista (sombras por planos, luces suaves, 
 - `herramientas/retrato.py`: genera `perfil_personaje.png` (foto de perfil con el personaje).
 - `herramientas/host.py` es la versión anterior (plana); ya no se usa.
 
-Escena `host`: globo de diálogo con `kicker`, `title`, `body` y el personaje que habla y hace un gesto:
+Escena `host`: el narrador de frente; SIN globo de diálogo. Su texto (`title` + `body`, o `say` si se quiere
+otro texto hablado) lo lee una voz sintética masculina en español latino y aparece como subtítulos estilo TikTok
+(blanco con borde negro, la palabra que se dice en lima). La boca se mueve con la voz y la música baja mientras
+habla. `kicker` queda como etiqueta pequeña arriba; las citas entre paréntesis (Autor et al., año) no se leen:
+se muestran como "Fuente: …" bajo la etiqueta. La duración de la escena sale de la voz.
+- Voz: `herramientas/voz.py` (Kokoro, voz "em_alex", pronunciación "es-419"); modelos en `modelos/voz/`.
+  Antes de renderizar: `pip install --break-system-packages kokoro-onnx soundfile`. Palabras en inglés o
+  símbolos se leen con `PRONUNCIA` / `hablado()` (2-3 → "2 a 3", 60 s → "60 segundos", gym → "yim").
+- La voz oficial de TikTok sólo se puede poner dentro de la app; los videos ya llevan esta voz integrada.
 - `pose`: "wave" (saluda; ideal para abrir), "present" (palma abierta), "hips" (manos en la cintura),
   "thumbs" (👍), "flex" (doble bíceps; ideal para el CTA).
 - `expr`: "smile" (por defecto), "wow" (sorpresa; para datos impactantes o CTA), "wink" (guiño).
-- `talk`: segundos que habla (por defecto se calcula con el texto).
+- `say` (opcional): texto que dice la voz si debe ser distinto de `title` + `body`.
 Reglas: nunca dibujar gestos de mano que puedan leerse como ofensivos (por ejemplo un solo dedo levantado);
 para señalar usa la palma abierta. Úsalo como narrador en algunos planos de cada video (apertura, reglas o
 conclusiones, cierre), no en todas las escenas.

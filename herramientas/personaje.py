@@ -242,7 +242,7 @@ def _scale(img, k, key):
     return _CACHE[ck]
 
 
-def paste_host(im, t, origin, k=0.8, pose="hips", expr="smile", talk_until=0.0):
+def paste_host(im, t, origin, k=0.8, pose="hips", expr="smile", talk_until=0.0, level=None):
     """Pega el personaje en `im` (RGB o RGBA) con el centro superior de la cabeza en `origin` (píxeles)."""
     if pose == "point":
         pose = "present"
@@ -260,7 +260,9 @@ def paste_host(im, t, origin, k=0.8, pose="hips", expr="smile", talk_until=0.0):
         im.paste(b, (bx, by), b)
     blink = (t % 3.3) < 0.13
     eye = "closed" if blink else ("wink" if expr == "wink" else "open")
-    if t < talk_until:
+    if level is not None:                       # boca sincronizada con la voz
+        mk = "smile" if level < 0.12 else ("o1" if level < 0.4 else ("o2" if level < 0.72 else "o3"))
+    elif t < talk_until:
         lvl = abs(math.sin(t * 11.0) * math.sin(t * 4.3 + 0.7))
         mk = "o1" if lvl < 0.33 else ("o2" if lvl < 0.66 else "o3")
     else:

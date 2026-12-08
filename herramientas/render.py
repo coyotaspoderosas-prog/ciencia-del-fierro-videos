@@ -1,5 +1,5 @@
 import os, sys, math, subprocess, re
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
 import importlib.util
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ejercicios import draw_exercise, EX as EJERCICIOS
@@ -30,6 +30,10 @@ F_GIANT = F("InterDisplay-Black.otf", 300) if os.path.exists(FD+"InterDisplay-Bl
 F_STAT = F("InterDisplay-Black.otf", 230) if os.path.exists(FD+"InterDisplay-Black.otf") else F("InterDisplay-Bold.otf", 230)
 F_CARD = F("InterDisplay-Bold.otf", 64)
 F_TIP = F("Inter-Medium.otf", 40)
+F_SUB = F("Inter-ExtraBold.otf", 70)
+VOZ_T0 = 0.35                 # la voz empieza tras la entrada del narrador
+HOST_K, HOST_TOP = 0.72, 462  # escala y altura de la cabeza del narrador
+SUB_Y, SUB_W, SUB_LH = 1370, 800, 86
 F_CD = F("InterDisplay-Black.otf", 150) if os.path.exists(FD+"InterDisplay-Black.otf") else F("InterDisplay-Bold.otf", 150)
 RED = (255, 84, 84)
 BLUE = (120, 200, 255)
@@ -76,6 +80,59 @@ def text_layer(text, font, color, lh, maxw=MAXW, acc=ACC, align="left"):
             d.text((x, i * lh), w, font=font, fill=acc if a else color)
             x += ww + sp
     return im
+
+def kicker_pill(text):
+    tw = F_KICK.getlength(text)
+    im = Image.new("RGBA", (int(tw) + 56, 62), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    d.rounded_rectangle([0, 0, im.width - 1, 61], radius=31, fill=(20, 23, 29, 235), outline=ACC + (255,), width=3)
+    d.text((28, 11), text, font=F_KICK, fill=ACC)
+    return im
+
+
+def host_text(sc):
+    if sc.get("say"):
+        return sc["say"]
+    t = (sc.get("title") or "").strip()
+    if t and t[-1] not in ".!?…:":
+        t += "."
+    return (t + " " + (sc.get("body") or "")).strip()
+
+
+_SUBS = {}
+
+
+def sub_image(words, hi):
+    """Subtítulo estilo TikTok: blanco con borde negro; la palabra que se está diciendo va en lima."""
+    key = (words, hi)
+    if key in _SUBS:
+        return _SUBS[key]
+    sp = F_SUB.getlength(" ")
+    lines, cur = [], []
+    for i, w in enumerate(words):
+        test = " ".join(words[j] for j in cur + [i])
+        if cur and F_SUB.getlength(test) > SUB_W:
+            lines.append(cur); cur = [i]
+        else:
+            cur.append(i)
+    lines.append(cur)
+    h = SUB_LH * len(lines) + 40
+    im = Image.new("RGBA", (W, h), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    for li, ln in enumerate(lines):
+        ws = [F_SUB.getlength(words[j]) for j in ln]
+        x = (W - sum(ws) - sp * (len(ln) - 1)) / 2
+        for j, ww in zip(ln, ws):
+            d.text((x, 14 + li * SUB_LH), words[j], font=F_SUB, fill=ACC if j == hi else (255, 255, 255),
+                   stroke_width=9, stroke_fill=(8, 8, 10))
+            x += ww + sp
+    sh = Image.new("RGBA", im.size, (0, 0, 0, 0))
+    sh.putalpha(im.getchannel("A").filter(ImageFilter.GaussianBlur(10)).point(lambda v: v * 0.6))
+    out = Image.new("RGBA", im.size, (0, 0, 0, 0))
+    out.alpha_composite(sh, (0, 6)); out.alpha_composite(im)
+    if len(_SUBS) > 400:
+        _SUBS.clear()
+    _SUBS[key] = out
+    return out
+
 
 def brand_layer(idx, n):
     im = Image.new("RGBA", (W, 280), (0, 0, 0, 0))
@@ -259,34 +316,39 @@ def build_scene(sc):
             d.text((X0 + F_STAT.getlength(txt) + 20, sy + 150), unit, font=F_CARD, fill=FG)
         anim = ("fx", fx)
     elif t == "host":
-        # el narrador del canal, de frente, con globo de diálogo
+        # el narrador del canal, de frente; su texto lo lee la voz y aparece como subtítulos
         from personaje import paste_host, backdrop_layer
-        BW = 980; PADX = 46; IW = BW - 2 * PADX
-        parts = []
-        if sc.get("kicker"):
-            parts.append(text_layer(sc["kicker"], F_KICK, ACC, 44, maxw=IW))
-        if sc.get("title"):
-            parts.append(text_layer(sc["title"], F_TITLE, FG, 96, maxw=IW))
-        if sc.get("body"):
-            parts.append(text_layer(sc["body"], F_BODY, (214, 218, 226), 70, maxw=IW))
-        gaps = [14, 22, 0]
-        bh = 44 + sum(pp.height for pp in parts) + sum(gaps[:len(parts) - 1]) + 40
-        bub = Image.new("RGBA", (BW, bh + 80), (0, 0, 0, 0)); db = ImageDraw.Draw(bub)
-        tail = [(BW * 0.50, bh - 6), (BW * 0.62, bh - 6), (BW * 0.50, bh + 72)]
-        db.polygon(tail, fill=(30, 33, 41, 255), outline=ACC + (255,), width=5)
-        db.rounded_rectangle([2, 2, BW - 3, bh - 3], radius=44, fill=(30, 33, 41, 255), outline=ACC + (255,), width=5)
-        db.polygon([(BW * 0.50 + 4, bh - 10), (BW * 0.62 - 6, bh - 10), (BW * 0.50 + 4, bh + 58)], fill=(30, 33, 41, 255))
-        yy = 44
-        for k_, pp in enumerate(parts):
-            bub.paste(pp, (PADX, yy), pp); yy += pp.height + (gaps[k_] if k_ < len(parts) - 1 else 0)
-        by0 = 262
+        import voz
+        nar = voz.narracion(host_text(sc))
+        env = voz.envolvente(nar["audio"], FPS)
+        pal = nar["palabras"]; blq = voz.bloques(pal, max_chars=20)
         L.append((backdrop_layer(), 0, 0, -1.0))           # set de gimnasio desenfocado detrás del narrador
-        L.append((bub, (W - BW) // 2, by0, 0.05))
-        head_top = int(min(max(by0 + bh + 110, 780), 1010))
-        talk = min(float(sc.get("talk", 0.7 + len(" ".join(str(sc.get(k_, "")) for k_ in ("title", "body")).split()) / 3.0)), 30)
-        def fx(im, t, head_top=head_top, pose=sc.get("pose", "hips"), expr=sc.get("expr", "smile"), talk=talk):
-            oy = head_top + (1 - ease(t / 0.45)) * 320
-            paste_host(im, t, (540, int(oy)), 0.66, pose=pose, expr=expr, talk_until=talk)
+        y = 268
+        if sc.get("kicker"):
+            kl = kicker_pill(sc["kicker"])
+            L.append((kl, (W - kl.width) // 2, y, 0.05)); y += kl.height + 12
+        if nar["citas"]:
+            cl = text_layer("Fuente: " + "; ".join(nar["citas"]), F_REF, MUTED, 42, maxw=MAXW, align="center")
+            L.append((cl, X0, y, 0.15))
+        def fx(im, t, pose=sc.get("pose", "hips"), expr=sc.get("expr", "smile"), env=env, pal=pal, blq=blq, dur=nar["dur"]):
+            oy = HOST_TOP + (1 - ease(t / 0.45)) * 320
+            tv = t - VOZ_T0
+            lvl = float(env[min(len(env) - 1, int(tv * FPS))]) if 0 <= tv < dur else None
+            paste_host(im, t, (540, int(oy)), HOST_K, pose=pose, expr=expr, level=lvl)
+            if tv < 0 or tv > dur + 0.5:
+                return
+            cur = 0
+            for bi, b in enumerate(blq):
+                if pal[b[0]]["t0"] <= tv:
+                    cur = bi
+            b = blq[cur]
+            hi = next((k for k, j in enumerate(b) if pal[j]["t0"] <= tv < pal[j]["t1"]), -1)
+            img = sub_image(tuple(pal[j]["w"] for j in b), hi)
+            age = tv - pal[b[0]]["t0"]
+            if age < 0.1:
+                sc_ = 0.9 + 0.1 * ease(age / 0.1)
+                img = img.resize((int(img.width * sc_), int(img.height * sc_)), Image.BILINEAR)
+            im.paste(img, ((W - img.width) // 2, SUB_Y - img.height // 2), img)
         anim = ("fx", fx)
     elif t == "demo":
         # muestra animada de un ejercicio: kicker (día), nombre, dosis, músculos, avatar, tip
@@ -465,12 +527,29 @@ def make_sfx(events, total, path):
     out = np.clip(out, -0.95, 0.95); d16 = (out * 32767).astype(np.int16)
     w = wave.open(path, "wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes(d16.tobytes()); w.close()
 
+def make_voice(scenes, durs, total, path):
+    """Pista con la voz del narrador en cada escena host."""
+    import numpy as np, wave, voz
+    out = np.zeros(int(voz.SR * (total + 1)), np.float32)
+    acc = 0.0
+    for sc, du in zip(scenes, durs):
+        if sc["type"] == "host":
+            a = voz.narracion(host_text(sc))["audio"]
+            i0 = int((acc + VOZ_T0) * voz.SR)
+            out[i0:i0 + len(a)] += a[: len(out) - i0]
+        acc += du
+    w = wave.open(path, "wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(voz.SR)
+    w.writeframes((np.clip(out, -1, 1) * 32767).astype(np.int16).tobytes()); w.close()
+
 def duration(sc):
     words = len(re.sub(r"[*\n]", " ", " ".join(str(v) for k, v in sc.items() if k in ("title", "body", "note", "kicker"))).split())
     if sc["type"] == "cite": words = 18 * len(sc["refs"]) // 2 + 8
     if sc["type"] in ("bars", "curve"): words += 10
     if sc["type"] == "list": words += 4 * len(sc["items"])
     if sc["type"] == "demo": return sc.get("dur", 4.0)
+    if sc["type"] == "host":
+        import voz
+        return round(VOZ_T0 + voz.narracion(host_text(sc))["dur"] + 0.75, 2)
     if sc["type"] == "myth": return round(max(6.5, 3.0 + len((sc["myth"] + " " + sc["reality"]).split()) / 3.4), 2)
     if sc["type"] == "versus": return round(max(8.0, 5.0 + len(sc["body"].split()) / 3.4), 2)
     return round(max(4.5, 2.2 + words / 3.4), 2)
@@ -487,7 +566,7 @@ def render_video(v, outdir, only_preview=False):
         L, anim = build_scene(sc)
         brand = brand_layer(i + 1, n)
         if only_preview:
-            frame(L, anim, max(3.0, ANIM_S.get(sc["type"], 0) + 0.6), brand).save(f"{outdir}/{v['slug']}_s{i+1}.jpg", quality=90)
+            frame(L, anim, 1.7 if sc["type"] == "host" else max(3.0, ANIM_S.get(sc["type"], 0) + 0.6), brand).save(f"{outdir}/{v['slug']}_s{i+1}.jpg", quality=90)
             continue
         part = f"{outdir}/{v['slug']}_p{i:02d}.mp4"; tmp = part + ".tmp.mp4"
         only = os.environ.get("ONLY_TYPES")          # p. ej. ONLY_TYPES=host: reusa las demás escenas ya hechas
@@ -524,11 +603,16 @@ def render_video(v, outdir, only_preview=False):
     for sc, du in zip(scenes, durs):
         events += [(acc_t + o, k) for o, k in scene_events(sc)]; acc_t += du
     sfx = f"{outdir}/{v['slug']}_sfx.wav"; make_sfx(events, total, sfx)
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", silent, "-stream_loop", "-1", "-i", BEAT, "-i", sfx,
-                    "-filter_complex", f"[1:a]volume=0.8[b];[2:a]aformat=channel_layouts=stereo[s];[b][s]amix=inputs=2:duration=first:normalize=0,afade=t=out:st={total-1.5:.2f}:d=1.5[a]",
+    vox = f"{outdir}/{v['slug']}_voz.wav"; make_voice(scenes, durs, total, vox)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", silent, "-stream_loop", "-1", "-i", BEAT, "-i", sfx, "-i", vox,
+                    "-filter_complex",
+                    "[1:a]volume=0.8[b];[3:a]aresample=44100,aformat=channel_layouts=stereo,volume=1.25,asplit=2[v1][v2];"
+                    "[b][v1]sidechaincompress=threshold=0.02:ratio=4:attack=10:release=450[bd];"
+                    "[2:a]aformat=channel_layouts=stereo[s];"
+                    f"[bd][s][v2]amix=inputs=3:duration=first:normalize=0,alimiter=limit=0.95,afade=t=out:st={total-1.5:.2f}:d=1.5[a]",
                     "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k",
                     "-t", f"{total:.2f}", "-movflags", "+faststart", tmp], check=True)
-    os.remove(sfx)
+    os.remove(sfx); os.remove(vox)
     os.replace(tmp, final)
     for p in parts: os.remove(p)
     os.remove(silent); os.remove(lst)
