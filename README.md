@@ -43,7 +43,9 @@ Estilo: ilustración vectorial semirrealista (sombras por planos, luces suaves, 
 - `herramientas/cuerpo.py`: el cuerpo es UNA sola pieza: campos de distancia unidos suavemente (cuello,
   trapecios, torso, deltoides, brazo, antebrazo, mano) y luz calculada con las normales del mapa de alturas.
   Contorno sólo en la silueta y donde un brazo pasa por delante. Proporciones realistas (brazo 400, antebrazo
-  350 con cabeza ≈ 370). Poses en `ARM_POSES`; se dibuja a escala 0.72 en la escena `host` (render.py: HOST_K, HOST_TOP).
+  350 con cabeza ≈ 370). Cuerpo completo: camiseta hasta la cadera, short con franja lima, piernas y tenis
+  (suela lima), de pie con sombra en el piso. Poses en `ARM_POSES`; se dibuja a escala 0.5 en la escena `host`
+  para que se vea de la cabeza a los pies (render.py: HOST_K, HOST_TOP). `SC` = resolución del sprite.
 - `herramientas/cara.py`: rostro, orejas y cabello con la misma luz por normales (volúmenes de frente, cejas,
   pómulos, nariz, labios, mentón). Ojos, cejas y bocas se pintan encima (personaje.py).
 - `herramientas/ilustra.py`: utilidades de dibujo (splines, máscaras, sombreado, contornos).

@@ -15,11 +15,16 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy.ndimage import gaussian_filter
 
-W, H, OX, OY = 1520, 2500, 760, 290
+SC = 0.8                                  # píxeles por unidad de diseño
+DW, DH, OX, OY = 1520, 3330, 760, 300     # extensión del diseño: cuerpo completo, de la cabeza a los pies
+W, H = int(DW * SC), int(DH * SC)
 BIG = 1.0e4
 
 SKIN_STOPS = [(0.0, (98, 54, 42)), (0.3, (152, 94, 70)), (0.55, (206, 150, 113)), (0.8, (232, 184, 146)),
               (1.0, (247, 210, 178))]
+SHORTS_STOPS = [(0.0, (8, 8, 11)), (0.35, (19, 20, 25)), (0.62, (33, 35, 42)), (0.86, (52, 55, 66)),
+                (1.0, (74, 78, 92))]
+SHOE_STOPS = [(0.0, (10, 11, 14)), (0.4, (26, 28, 34)), (0.7, (46, 49, 58)), (0.9, (82, 86, 100)), (1.0, (124, 130, 146))]
 SHIRT_STOPS = [(0.0, (16, 18, 24)), (0.33, (31, 35, 44)), (0.6, (50, 55, 68)), (0.85, (74, 81, 98)),
                (1.0, (98, 106, 126))]
 TRIM_STOPS = [(0.0, (78, 104, 16)), (0.4, (146, 196, 42)), (0.7, (200, 255, 61)), (1.0, (232, 255, 160))]
@@ -48,12 +53,12 @@ ARM_POSES = {
 @lru_cache(maxsize=1)
 def _grid():
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
-    return xx - OX, yy - OY
+    return xx / SC - OX, yy / SC - OY
 
 
 def _win(x0, y0, x1, y1):
-    c0 = max(0, int(math.floor(x0 + OX))); c1 = min(W, int(math.ceil(x1 + OX)) + 1)
-    r0 = max(0, int(math.floor(y0 + OY))); r1 = min(H, int(math.ceil(y1 + OY)) + 1)
+    c0 = max(0, int(math.floor((x0 + OX) * SC))); c1 = min(W, int(math.ceil((x1 + OX) * SC)) + 1)
+    r0 = max(0, int(math.floor((y0 + OY) * SC))); r1 = min(H, int(math.ceil((y1 + OY) * SC)) + 1)
     return slice(r0, max(r0, r1)), slice(c0, max(c0, c1))
 
 
@@ -167,9 +172,11 @@ def _mirror(half):
 
 # ---------------------------------------------------------------------------------------------- torso fijo
 TORSO_R = [(0, 455), (130, 450), (230, 466), (282, 500), (294, 580), (290, 660), (294, 740), (300, 820),
-           (290, 920), (268, 1040), (250, 1160), (244, 1350), (240, 2350)]
+           (290, 920), (268, 1040), (250, 1160), (254, 1300), (258, 1430), (210, 1500), (0, 1520)]
 SHIRT_R = [(0, 604), (64, 576), (100, 524), (116, 445), (122, 330), (204, 330), (210, 445), (218, 520), (230, 590),
-           (250, 650), (276, 700), (360, 726), (360, 2400)]
+           (250, 650), (276, 700), (360, 726), (360, 1322), (240, 1338), (120, 1346), (0, 1350)]
+SHORTS_R = [(0, 1236), (258, 1236), (266, 1320), (276, 1460), (272, 1600), (264, 1722), (150, 1738), (52, 1702),
+            (0, 1566)]
 
 
 def _put(S, Hh, win, Sl, Hl, k, kh=None):
@@ -196,8 +203,8 @@ def _torso():
         bump(B, (sgn * 256, 820), 82 * sgn, 130, 44, 10)         # dorsales
     bump(B, (0, 472), 0, 22, 12, -6)                             # escotadura del esternón
     F = np.zeros((H, W), np.float32)                             # pliegues de la tela (sólo en la camiseta)
-    for c, ang, a, b, amp in (((-200, 1160), 72, 116, 22, 9), ((190, 1200), 108, 100, 20, 8),
-                              ((-40, 1350), 14, 124, 24, 6)):
+    for c, ang, a, b, amp in (((-200, 1150), 72, 116, 22, 9), ((190, 1190), 108, 100, 20, 8),
+                              ((-40, 1290), 14, 124, 24, 6)):
         bump(F, c, ang, a, b, amp)
     win, Sshirt = polygon(catmull(_mirror(SHIRT_R), 3))
     Sp_full = np.full((H, W), BIG, np.float32)
@@ -295,7 +302,7 @@ def _arm(side, pose, wave_off):
     X, Y = _grid()
     d1, r1 = _seg_tr(X, Y, sh, el, UA_PROF)
     d2, r2 = _seg_tr(X, Y, el, wr, FA_PROF)
-    R = gaussian_filter(np.where(d1 - r1 < d2 - r2, r1 + 8, r2 + 6), 10)
+    R = gaussian_filter(np.where(d1 - r1 < d2 - r2, r1 + 8, r2 + 6), 10 * SC)
     Hh = tube(S, R)
     B = np.zeros((H, W), np.float32)
     bump(B, _add(dc, u1, -14), _ang(u1), 130, 92, 14)                                     # deltoides
@@ -320,10 +327,75 @@ def _arm(side, pose, wave_off):
     root = np.exp(-((X - dc[0]) ** 2 + (Y - dc[1]) ** 2) / 120.0 ** 2)
     # el borde del deltoides se funde con pecho y trapecio (sin línea); el resto del brazo va por delante
     hard = np.clip(Sdelt / 34.0, 0, 1)
-    alpha = np.clip(0.5 - S, 0, 1) * hard + np.clip(-S / 22.0, 0, 1) * (1 - hard)
+    alpha = np.clip(0.5 - S * SC, 0, 1) * hard + np.clip(-S / 22.0, 0, 1) * (1 - hard)
     return dict(S=S, H=Hh, alpha=alpha, hard=hard, root=root, parts=parts, details=details, nails=nails, Sbody=Sbody,
                 Shand=Shand,
                 sh=sh, el=el, wr=wr, hand=hand)
+
+
+TH_PROF = [(0, 132), (0.25, 128), (0.55, 112), (0.85, 84), (1, 70)]
+CA_PROF = [(0, 68), (0.18, 82), (0.35, 86), (0.6, 66), (0.85, 48), (1, 44)]
+
+
+def _unit(a, b):
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    n = math.hypot(dx, dy) or 1.0
+    return (dx / n, dy / n)
+
+
+@lru_cache(maxsize=1)
+def _lower():
+    """Piernas (una pieza cada una), tenis y short. De pie, con los pies un poco separados."""
+    X, Y = _grid()
+    S = np.full((H, W), BIG, np.float32); Hh = np.zeros((H, W), np.float32)
+    Sshoe = np.full((H, W), BIG, np.float32); Ssole = np.full((H, W), BIG, np.float32)
+    Hshoe = np.zeros((H, W), np.float32)
+    for sgn in (-1, 1):
+        hp, kn, an = (sgn * 128, 1420), (sgn * 150, 2180), (sgn * 172, 2800)
+        ut, uc = _unit(hp, kn), _unit(kn, an)
+        at, ac = _ang(ut), _ang(uc)
+        inw = (-sgn, 0)
+        Sl = np.full((H, W), BIG, np.float32)
+        w, s_, _ = capsule(hp, kn, TH_PROF); Sl[w] = s_
+        for (w, s_, _), k in ((ellipse(_add(_add(hp, ut, 200), inw, 44), at, 220, 90), 30),      # aductores
+                              (ellipse(_add(_add(hp, ut, 390), inw, -44), at, 320, 88), 30),     # vasto lateral
+                              (ellipse(_add(_add(kn, ut, -125), inw, 48), at, 96, 58), 20),      # vasto medial
+                              (ellipse(kn, at, 70, 66), 20),                                     # rodilla
+                              (capsule(kn, an, CA_PROF), 24),
+                              (ellipse(_add(_add(kn, uc, 210), inw, 32), ac, 160, 66), 22),      # gemelo interno
+                              (ellipse(_add(_add(kn, uc, 190), inw, -30), ac, 150, 60), 22)):    # gemelo externo
+            Sl[w] = smin(Sl[w], s_, k)
+        d1, r1 = _seg_tr(X, Y, hp, kn, TH_PROF)
+        d2, r2 = _seg_tr(X, Y, kn, an, CA_PROF)
+        R = gaussian_filter(np.where(d1 - r1 < d2 - r2, r1 + 10, r2 + 8), 10 * SC)
+        Hl = tube(Sl, R)
+        B = np.zeros((H, W), np.float32)
+        bump(B, _add(_add(kn, ut, -130), inw, 40), at, 92, 46, 16)
+        bump(B, _add(_add(hp, ut, 390), inw, -44), at, 300, 60, 12)
+        bump(B, _add(hp, ut, 360), at, 270, 52, 10)
+        bump(B, _add(kn, uc, 12), ac, 36, 32, 10)
+        bump(B, _add(_add(kn, uc, 230), inw, 32), ac, 150, 46, 14)
+        bump(B, _add(_add(kn, uc, 205), inw, -28), ac, 130, 40, 10)
+        Hl += B * np.clip(-Sl / 6.0, 0, 1)
+        S = np.minimum(S, Sl); Hh = np.maximum(Hh, Hl)
+        w, s_, h_ = rbox((sgn * 190, 2856), 0, 88, 62, 44)                                     # tenis
+        Sshoe[w] = np.minimum(Sshoe[w], s_); Hshoe[w] = np.maximum(Hshoe[w], h_)
+        w, s_, h_ = rbox((sgn * 192, 2906), 0, 96, 17, 15)                                     # suela lima
+        Ssole[w] = np.minimum(Ssole[w], s_); Hshoe[w] = np.maximum(Hshoe[w], h_ * 0.8)
+    win, Sp = polygon(catmull(_mirror(SHORTS_R), 3))
+    Ssh = np.full((H, W), BIG, np.float32); Ssh[win] = Sp
+    Hs = np.maximum(tube(Ssh, 110), 0.55 * (Hh + 14) * np.clip(-S * SC, 0, 1))
+    Fs = np.zeros((H, W), np.float32)
+    for sgn in (-1, 1):
+        bump(Fs, (sgn * 62, 1610), 90 - sgn * 35, 110, 10, 6)
+        bump(Fs, (sgn * 205, 1500), 90 + sgn * 15, 90, 9, 5)
+    Hs = gaussian_filter(Hs, 12 * SC) + Fs
+    Sstr = np.full((H, W), BIG, np.float32)
+    for sgn in (-1, 1):
+        w, s_, _ = capsule((sgn * 262, 1296), (sgn * 268, 1716), [(0, 9), (1, 9)], pad=6)
+        Sstr[w] = np.minimum(Sstr[w], s_)
+    return dict(S_legs=S, H_legs=Hh, S_shoe=np.minimum(Sshoe, Ssole), S_sole=Ssole, H_shoe=Hshoe,
+                S_shorts=Ssh, H_shorts=Hs, S_stripe=Sstr)
 
 
 # ---------------------------------------------------------------------------------------------- luz
@@ -335,6 +407,7 @@ def _ramp(v, stops):
 def _shade(Hh, stops, spec=0.09, power=22, sig=1.1):
     Hs = gaussian_filter(Hh, sig)
     gy, gx = np.gradient(Hs)
+    gx *= SC; gy *= SC
     nz = 1.0 / np.sqrt(gx * gx + gy * gy + 1.0)
     nx, ny = -gx * nz, -gy * nz
     d = nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]
@@ -342,17 +415,21 @@ def _shade(Hh, stops, spec=0.09, power=22, sig=1.1):
     col = _ramp(v, stops)
     sp = np.clip(nx * HALF[0] + ny * HALF[1] + nz * HALF[2], 0, 1) ** power * spec
     col += sp[..., None] * np.array((255, 240, 226), np.float32)
-    cav = gaussian_filter(Hh, 13) - Hh
+    cav = gaussian_filter(Hh, 13 * SC) - Hh
     col *= (1 - 0.45 * np.clip(cav / 26.0, 0, 1))[..., None]
     return col, v, nx
 
 
 def _a(S, w=0.5):
-    return np.clip(w - S, 0, 1)
+    return np.clip(w - S * SC, 0, 1)
 
 
 def _line(S, w):
-    return np.clip(w / 2 - np.abs(S + w / 2) + 0.5, 0, 1)
+    return np.clip((w / 2 - np.abs(S + w / 2)) * SC + 0.5, 0, 1)
+
+
+def _mix(col, c2, a):
+    return col * (1 - a[..., None]) + c2 * a[..., None]
 
 
 def _over(col, color, a):
@@ -362,49 +439,83 @@ def _over(col, color, a):
 # ---------------------------------------------------------------------------------------------- render
 def render_body(pose="hips", wave_off=0.0):
     St, Ht, Bt, Ft, Sshirt = _torso()
+    LW = _lower()
     arms = [_arm("L", pose, wave_off), _arm("R", pose, wave_off)]
     in_t = _a(St)
-    S = St.copy()
+    Sb = St.copy()
     for A in arms:
-        S = smin(S, A["S"], 30 * A["root"])
-    Hb = np.maximum(Ht + Bt * in_t, tube(S, 16))           # torso (los brazos van en su propia capa)
+        Sb = smin(Sb, A["S"], 30 * A["root"])
+    S = np.minimum(np.minimum(Sb, LW["S_legs"]), np.minimum(LW["S_shorts"], LW["S_shoe"]))
     alpha = _a(S)
-    # capa trasera: piel + camiseta con la misma superficie
+    near = np.clip(1 + S / 10.0, 0, 1) * alpha
+
+    def rimmed(c, nx, k=0.45):                      # luz de borde lima en el lado derecho de la silueta
+        r = np.clip((nx - 0.25) / 0.5, 0, 1) * near * k
+        return _mix(c, ACC, r)
+
+    col = np.zeros((H, W, 3), np.float32)
+    # piernas y tenis
+    a_l = _a(LW["S_legs"])
+    c, _, nx = _shade(LW["H_legs"], SKIN_STOPS)
+    col = _mix(col, rimmed(c, nx), a_l)
+    c, _, nx = _shade(LW["H_shoe"], SHOE_STOPS, spec=0.14)
+    sole, _, _ = _shade(LW["H_shoe"], TRIM_STOPS, spec=0.1)
+    c = _mix(c, sole, _a(LW["S_sole"]))
+    col = _mix(col, rimmed(c, nx, 0.3), _a(LW["S_shoe"]))
+    col = _over(col, SHIRT_LINE, _line(LW["S_shoe"], 3.6) * _a(LW["S_legs"], 2) * 0.9)
+    # torso (piel)
+    Hb = np.maximum(Ht + Bt * in_t, tube(Sb, 16))
     skin, v, nx = _shade(Hb, SKIN_STOPS)
-    Hc = gaussian_filter(Hb, 7) + Ft                     # la tela cae lisa sobre los detalles finos
+    col = _mix(col, rimmed(skin, nx), in_t)
+    # short (cubre la cadera y medio muslo) con franja lima y sombra sobre los muslos
+    a_sh = _a(LW["S_shorts"])
+    sh = gaussian_filter(np.roll(a_sh, int(18 * SC), 0), 8 * SC) * (1 - a_sh) * a_l
+    col *= (1 - 0.5 * sh)[..., None]
+    c, _, nx = _shade(LW["H_shorts"], SHORTS_STOPS, spec=0.06, power=16)
+    stripe, _, _ = _shade(LW["H_shorts"], TRIM_STOPS, spec=0.1)
+    c = _mix(c, stripe, _a(LW["S_stripe"]))
+    col = _mix(col, rimmed(c, nx, 0.3), a_sh)
+    col = _over(col, SHIRT_LINE, _line(LW["S_shorts"], 3.6) * _a(LW["S_legs"], 2) * 0.9)
+    # camiseta sobre torso y short
+    arm_in = np.maximum(_a(arms[0]["S"]), _a(arms[1]["S"]))
+    Hc = gaussian_filter(Hb, 7 * SC) + Ft
     cloth, vc, nxc = _shade(Hc, SHIRT_STOPS, spec=0.07, power=18)
     trim, _, _ = _shade(Hc, TRIM_STOPS, spec=0.12, power=20)
-    arm_in = np.maximum(_a(arms[0]["S"]), _a(arms[1]["S"]))
     shirt = _a(Sshirt) * in_t * (1 - arm_in)
-    col = skin * (1 - shirt[..., None]) + cloth * shirt[..., None]
-    band = np.clip(-Sshirt - 1.5, 0, 1) * np.clip(11.5 + Sshirt, 0, 1) * shirt
-    col = col * (1 - band[..., None]) + trim * band[..., None]
-    col = _over(col, SHIRT_LINE, _line(Sshirt, 2.6) * in_t * (1 - arm_in) * 0.9)
+    sh = gaussian_filter(np.roll(shirt, int(14 * SC), 0), 7 * SC) * (1 - shirt) * a_sh
+    col *= (1 - 0.45 * sh)[..., None]
+    col = _mix(col, rimmed(cloth, nxc, 0.25), shirt)
+    gx_, gy_ = _grid()
+    band = np.clip((-Sshirt - 2) * SC, 0, 1) * np.clip((14 + Sshirt) * SC, 0, 1) * shirt * (gy_ < 1290)
+    col = _mix(col, trim, band)
+    col = _over(col, SHIRT_LINE, _line(Sshirt, 3.0) * in_t * (1 - arm_in) * 0.9)
     # logo Fe impreso en la tela (sigue la luz)
     from avatar import _logo
-    lg = np.asarray(_logo(200).convert("RGBA"), np.float32)
-    lx, ly = OX - lg.shape[1] // 2, OY + 900 - lg.shape[0] // 2
+    lg = np.asarray(_logo(int(200 * SC)).convert("RGBA"), np.float32)
+    lx, ly = int(OX * SC) - lg.shape[1] // 2, int((OY + 900) * SC) - lg.shape[0] // 2
     reg = (slice(ly, ly + lg.shape[0]), slice(lx, lx + lg.shape[1]))
     f = np.clip(0.6 + 0.62 * vc[reg], 0.55, 1.15)[..., None]
     la = (lg[..., 3:4] / 255.0) * shirt[reg][..., None]
     col[reg] = col[reg] * (1 - la) + np.clip(lg[..., :3] * f, 0, 255) * la
     # sombra de la cabeza sobre el cuello
     hs = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(hs).ellipse([OX + 10 - 120, OY + 368 - 56, OX + 10 + 120, OY + 368 + 56], fill=255)
-    hsh = gaussian_filter(np.asarray(hs, np.float32) / 255.0, 15) * in_t * (1 - arm_in)
+    cx, cy = (OX + 10) * SC, (OY + 368) * SC
+    ImageDraw.Draw(hs).ellipse([cx - 120 * SC, cy - 56 * SC, cx + 120 * SC, cy + 56 * SC], fill=255)
+    hsh = gaussian_filter(np.asarray(hs, np.float32) / 255.0, 15 * SC) * in_t * (1 - arm_in)
     col *= (1 - 0.5 * hsh)[..., None]
-    # brazos por delante del torso: su propia superficie, sombra proyectada y línea de oclusión
+    # brazos por delante: su propia superficie, sombra proyectada y línea de oclusión
+    behind = np.maximum(in_t, a_sh)
     for A in arms:
         af = A["alpha"]
-        sh = np.roll(np.roll(_a(A["S"]) * A["hard"], 22, 0), 16, 1)
-        sh = gaussian_filter(sh, 12) * (1 - arm_in) * in_t
+        sh = np.roll(np.roll(_a(A["S"]) * A["hard"], int(22 * SC), 0), int(16 * SC), 1)
+        sh = gaussian_filter(sh, 12 * SC) * (1 - arm_in) * behind
         col *= (1 - 0.42 * sh)[..., None]
-        fcol, _, _ = _shade(A["H"], SKIN_STOPS)
-        col = col * (1 - af[..., None]) + fcol * af[..., None]
+        fcol, _, fnx = _shade(A["H"], SKIN_STOPS)
+        col = _mix(col, rimmed(fcol, fnx), af)
         other = arms[1] if A is arms[0] else arms[0]
-        others = np.maximum(in_t, _a(other["S"]))
-        col = _over(col, LINE, _line(A["S"], 3.0) * A["hard"] * others * 0.9)
-        col = _over(col, LINE, _line(A["Shand"], 2.6) * np.maximum(_a(A["Sbody"], 2), in_t) * 0.9)
+        others = np.maximum(behind, _a(other["S"]))
+        col = _over(col, LINE, _line(A["S"], 3.4) * A["hard"] * others * 0.9)
+        col = _over(col, LINE, _line(A["Shand"], 3.0) * np.maximum(_a(A["Sbody"], 2), behind) * 0.9)
         parts = A["parts"]
         for name, Sp in parts.items():          # costuras entre dedos / pulgar sobre el puño
             if name == "palm":
@@ -413,15 +524,11 @@ def render_body(pose="hips", wave_off=0.0):
             for n2, S2 in parts.items():
                 if n2 != name:
                     rest = np.minimum(rest, S2)
-            col = _over(col, LINE, _line(Sp, 2.2) * _a(rest, 1.5) * 0.8)
-    # luz de borde lima en el lado derecho de la silueta
-    near = np.clip(1 + S / 10.0, 0, 1) * alpha
-    nxm = nx * (1 - shirt) + nxc * shirt
-    rim = np.clip((nxm - 0.25) / 0.5, 0, 1) * near * (0.45 - 0.2 * shirt)
-    col = col * (1 - rim[..., None]) + ACC * rim[..., None]
+            col = _over(col, LINE, _line(Sp, 2.6) * _a(rest, 1.5) * 0.8)
     # contorno de la silueta
-    outline_col = np.where((gaussian_filter(shirt, 2) > 0.5)[..., None], SHIRT_LINE, LINE)
-    a_out = _line(S, 3.6)
+    cloth_m = gaussian_filter(np.maximum(np.maximum(shirt, a_sh), _a(LW["S_shoe"])), 2) > 0.5
+    outline_col = np.where(cloth_m[..., None], SHIRT_LINE, LINE)
+    a_out = _line(S, 4.4)
     col = col * (1 - a_out[..., None]) + outline_col * a_out[..., None]
     rgba = np.dstack([np.clip(col, 0, 255), np.clip(np.maximum(alpha, a_out) * 255, 0, 255)]).astype(np.uint8)
     img = Image.fromarray(rgba, "RGBA")
@@ -433,16 +540,20 @@ def _details(img, arms):
     """Pliegues de nudillos y uñas encima (líneas finas)."""
     lay = Image.new("RGBA", img.size, (0, 0, 0, 0))
     d = ImageDraw.Draw(lay)
-    T = lambda p: (p[0] + OX, p[1] + OY)
+    T = lambda p: ((p[0] + OX) * SC, (p[1] + OY) * SC)
     for A in arms:
         for pts, w in A["details"]:
             if w > 0:
-                d.line([T(p) for p in pts], fill=tuple(int(c) for c in LINE) + (150,), width=int(w), joint="curve")
+                d.line([T(p) for p in pts], fill=tuple(int(c) for c in LINE) + (150,), width=max(1, int(w * SC)), joint="curve")
         for c, ang in A["nails"]:
             ca, sa = math.cos(math.radians(ang)), math.sin(math.radians(ang))
             pts = [T((c[0] + (ca * x - sa * y) * HS, c[1] + (sa * x + ca * y) * HS)) for x, y in
                    [(-7, -6), (4, -6.5), (8, 0), (4, 6.5), (-7, 6)]]
             d.polygon(pts, fill=(238, 204, 186, 170), outline=(176, 120, 96, 150))
+    for sgn in (-1, 1):
+        for k in range(3):
+            y = 2822 + k * 15
+            d.line([T((sgn * 190 - 20, y)), T((sgn * 190 + 20, y + 3))], fill=(196, 200, 210, 200), width=max(1, int(3 * SC)))
     img.alpha_composite(lay)
 
 

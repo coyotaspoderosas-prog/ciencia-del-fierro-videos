@@ -184,10 +184,11 @@ def head(eye_state="open", mouth_kind="smile", brow_lift=0):
 
 # ====================================================================== cuerpo
 # El cuerpo es una sola pieza modelada con campos de distancia y luz por normales (cuerpo.py).
-from cuerpo import ARM_POSES, W as _BW, H as _BH, OX as _BOX, OY as _BOY, render_body
+from cuerpo import ARM_POSES, W as _BW, H as _BH, OX as _BOX, OY as _BOY, SC as _BSC, render_body
 
-BODY_BOX = (_BW, _BH, _BOX, _BOY)
-BS = 1
+BODY_BOX = (_BW, _BH, _BOX, _BOY)     # ancho y alto en píxeles; origen en unidades de diseño
+BS = _BSC                             # píxeles por unidad de diseño del sprite del cuerpo
+FEET_Y = 2922                         # suela de los tenis (unidades de diseño)
 
 
 @lru_cache(maxsize=32)
@@ -242,6 +243,14 @@ def _scale(img, k, key):
     return _CACHE[ck]
 
 
+@lru_cache(maxsize=8)
+def _floor_shadow(k):
+    w, h = int(760 * k), int(90 * k)
+    m = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(m).ellipse([w * 0.08, h * 0.2, w * 0.92, h * 0.8], fill=150)
+    return m.filter(ImageFilter.GaussianBlur(14 * k))
+
+
 def paste_host(im, t, origin, k=0.8, pose="hips", expr="smile", talk_until=0.0, level=None):
     """Pega el personaje en `im` (RGB o RGBA) con el centro superior de la cabeza en `origin` (píxeles)."""
     if pose == "point":
@@ -253,7 +262,11 @@ def paste_host(im, t, origin, k=0.8, pose="hips", expr="smile", talk_until=0.0, 
         wave_off = round(ph * (WAVE_STEPS - 1)) / (WAVE_STEPS - 1) * 36 - 18
     b = _scale(body(pose, wave_off), k / BS, ("body", pose, wave_off))
     w, h, ox, oy = BODY_BOX
-    bx = int(origin[0] - ox * k); by = int(origin[1] - oy * k + 4 * breath * k)
+    bx = int(origin[0] - ox * k); by = int(origin[1] - oy * k)      # los pies quedan fijos en el piso
+    fy = origin[1] + FEET_Y * k
+    if fy < im.height + 40:                                          # sombra de contacto bajo los tenis
+        shd = _floor_shadow(k)
+        im.paste((0, 0, 0), (int(origin[0] - shd.width / 2), int(fy - shd.height / 2)), shd)
     if im.mode == "RGBA":
         im.alpha_composite(b, (bx, by)) if bx >= 0 and by >= 0 else im.paste(b, (bx, by), b)
     else:
@@ -272,7 +285,7 @@ def paste_host(im, t, origin, k=0.8, pose="hips", expr="smile", talk_until=0.0, 
     tilt = 1.4 * math.sin(t * 1.3)
     hd = hd.rotate(tilt, resample=Image.BICUBIC, center=(HEAD_BOX[2] * k, 330 * k + HEAD_BOX[3] * k))
     hw, hh, hox, hoy = HEAD_BOX
-    hx = int(origin[0] - hox * k); hy = int(origin[1] - hoy * k + 3 * breath * k)
+    hx = int(origin[0] - hox * k); hy = int(origin[1] - hoy * k + 2 * breath * k)
     im.paste(hd, (hx, hy), hd)
 
 

@@ -32,7 +32,7 @@ F_CARD = F("InterDisplay-Bold.otf", 64)
 F_TIP = F("Inter-Medium.otf", 40)
 F_SUB = F("Inter-ExtraBold.otf", 70)
 VOZ_T0 = 0.35                 # la voz empieza tras la entrada del narrador
-HOST_K, HOST_TOP = 0.72, 462  # escala y altura de la cabeza del narrador
+HOST_K, HOST_TOP = 0.5, 410  # escala y altura de la cabeza del narrador
 SUB_Y, SUB_W, SUB_LH = 1370, 800, 86
 F_CD = F("InterDisplay-Black.otf", 150) if os.path.exists(FD+"InterDisplay-Black.otf") else F("InterDisplay-Bold.otf", 150)
 RED = (255, 84, 84)
@@ -323,7 +323,7 @@ def build_scene(sc):
         env = voz.envolvente(nar["audio"], FPS)
         pal = nar["palabras"]; blq = voz.bloques(pal, max_chars=20)
         L.append((backdrop_layer(), 0, 0, -1.0))           # set de gimnasio desenfocado detrás del narrador
-        y = 268
+        y = 250
         if sc.get("kicker"):
             kl = kicker_pill(sc["kicker"])
             L.append((kl, (W - kl.width) // 2, y, 0.05)); y += kl.height + 12
