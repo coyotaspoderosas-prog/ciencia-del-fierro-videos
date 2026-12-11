@@ -407,22 +407,24 @@ def build_scene(sc):
 
 def draw_bars(d, sc, top, h, p):
     bars = sc["bars"]; dec = sc.get("dec", 1); unit = sc.get("unit", "")
-    mx = max(b[1] for b in bars) * 1.15
+    mx = max(abs(b[1]) for b in bars) * 1.15      # valores negativos: la barra crece igual y el número lleva su signo
+    plus = sc.get("plus", bool(unit))
     n = len(bars)
     slot = h / n
     bh = min(110, slot - 120)
-    for i, (lab, val, sub) in enumerate(bars):
+    for i, (lab, val, sub, *col) in enumerate(bars):
         yy = top + i * slot
         d.text((X0, yy), lab, font=F_BODY, fill=FG)
         d.text((XMAX - F_SMALL.getlength(sub), yy + 14), sub, font=F_SMALL, fill=MUTED)
         by = yy + 78
         d.rounded_rectangle([X0, by, XMAX, by + bh], radius=14, fill=GRID)
         g = ease((p - 0.25 - 0.15 * i) / 0.9)
-        wv = (XMAX - X0) * (val / mx) * g
+        wv = (XMAX - X0) * (abs(val) / mx) * g
+        fill = {"red": RED, "blue": BLUE, "muted": MUTED}.get(col[0], ACC) if col else (ACC if i == 0 else (120, 200, 255) if n == 2 else ACC)
         if wv > 28:
-            d.rounded_rectangle([X0, by, X0 + wv, by + bh], radius=14, fill=ACC if i == 0 else (120, 200, 255) if n == 2 else ACC)
+            d.rounded_rectangle([X0, by, X0 + wv, by + bh], radius=14, fill=fill)
         if g > 0.05:
-            s = ("+" if unit else "") + f"{val * g:.{dec}f}{unit}"
+            s = ("+" if plus and val >= 0 else "") + f"{val * g:.{dec}f}{unit}"
             tw = F_NUM.getlength(s)
             tx = X0 + wv - tw - 24 if wv > tw + 60 else X0 + wv + 20
             col = BG if wv > tw + 60 else FG

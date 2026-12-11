@@ -21,6 +21,10 @@ Nuevos, con animación y efectos de sonido (ver `guiones/formatos_nuevos.py`):
 - `rank`: número gigante #N con efecto de golpe (`n`, `title`, `body`).
 - `stat`: cifra que se cuenta sola (`value`, `dec`, `unit`, `title`, `body`).
 
+- `bars`: cada barra es `[etiqueta, valor, subtítulo]` o `[etiqueta, valor, subtítulo, color]` con color
+  `"red"`, `"blue"`, `"muted"` (por defecto lima). Admite valores negativos (p. ej. tamaños del efecto): la barra
+  crece con el valor absoluto y el número lleva su signo. `"plus": False` quita el "+" que se antepone cuando hay `unit`.
+
 Tipos de video para alternar cada semana: explicativo de un estudio, mitos (5x `myth`),
 ¿Cuál gana? (4x `versus`), ranking Top 5 (`rank` + `stat`), rutina (`list`).
 - `demo`: demostración animada de un ejercicio con el avatar musculoso de la marca (`herramientas/avatar.py`:
