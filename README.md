@@ -34,6 +34,14 @@ Tipos de video para alternar cada semana: explicativo de un estudio, mitos (5x `
   `title` opcional, `dose`, `tag` ("CAL"/"GYM"), `tip`, `dur`. Si el título contiene "lastrad" se dibuja un disco.
   Para un ejercicio nuevo, agrega sus poses en `EX` de ejercicios.py (con `facing` correcto), corre
   `check_anatomy()` (debe devolver lista vacía) y revisa una tira de 5 fases del movimiento.
+  - Lote 3 agregó ejercicios de movilidad, estiramiento y agilidad: `balanceo_brazos`, `balanceo_pierna`,
+    `estocada_flexor`, `sentadilla_profunda`, `pike_pie`, `colgado`, `rodillas_altas`, `pogo`, `sentadilla_salto`,
+    `zancada_salto`. Campo opcional `label` en `EX` para la etiqueta de la escena (por defecto "TRABAJA";
+    "ESTIRA" para estiramientos, "MOVILIZA" para movilidad dinámica).
+  - Importante: todos los keyframes de un ejercicio deben llevar las MISMAS claves (`blend` solo interpola las
+    claves del primer keyframe de cada tramo); si una clave falta en un keyframe, el movimiento salta.
+- `list`: si el nombre de un ejercicio choca con la dosis, el nombre se achica solo.
+- Voz: `PRONUNCIA` incluye "foam roller", "PNF" y "pike".
 
 Serie "Rutina semanal por nivel": `guiones/niveles.py` → `niveles/` (programada en Buffer, un nivel por domingo).
 

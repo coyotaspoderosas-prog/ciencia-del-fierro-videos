@@ -210,7 +210,10 @@ def build_scene(sc):
             tw = F_SMALL.getlength(tag) + 28
             d.rounded_rectangle([20, 26, 20 + tw, 66], radius=10, outline=tc, width=3)
             d.text((34, 28), tag, font=F_SMALL, fill=tc)
-            d.text((44 + tw, 20), name, font=F_BODY, fill=FG)
+            fn, avail = F_BODY, MAXW - 24 - F_BODY.getlength(dose) - (44 + tw) - 22
+            while fn.getlength(name) > avail and fn.size > 30:      # nombre largo: se achica en vez de chocar con la dosis
+                fn = ImageFont.truetype(fn.path, fn.size - 2)
+            d.text((44 + tw, 20 + (F_BODY.size - fn.size) * 0.6), name, font=fn, fill=FG)
             d.text((MAXW - 24 - F_BODY.getlength(dose), 20), dose, font=F_BODY, fill=ACC)
             L.append((row, X0, y, 0.2 + 0.1 * i)); y += 108
         if sc.get("note"):
@@ -367,7 +370,7 @@ def build_scene(sc):
         from avatar import MUSCLE_NAMES
         mus = EJERCICIOS[sc["ex"]].get("muscles", ())
         if mus:
-            txt = "TRABAJA: " + " · ".join(MUSCLE_NAMES[m].upper() for m in mus)
+            txt = EJERCICIOS[sc["ex"]].get("label", "TRABAJA") + ": " + " · ".join(MUSCLE_NAMES[m].upper() for m in mus)
             pw = int(F_KICK.getlength(txt)) + 76
             pill = Image.new("RGBA", (pw, 60), (0, 0, 0, 0)); dp = ImageDraw.Draw(pill)
             dp.rounded_rectangle([0, 0, pw - 1, 59], radius=30, fill=(200, 255, 61, 40), outline=ACC + (255,), width=3)

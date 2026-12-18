@@ -38,6 +38,7 @@ PRONUNCIA = [  # palabras en inglés o símbolos → cómo debe sonar en españo
     (r"muscle[- ]ups?", "másel ap"), (r"front lever", "front líver"), (r"\bskills?\b", "skils"),
     (r"\bgym\b", "yim"), (r"\bmeta-análisis\b", "meta análisis"), (r"\bvs\.?\b", "contra"),
     (r"\bet al\.?", "y colaboradores"), (r"\bkg\b", "kilos"), (r"\bmin\b", "minutos"), (r"\b1RM\b", "una repetición máxima"),
+    (r"foam roller", "fom róler"), (r"\bPNF\b", "pe ene efe"), (r"\bpike\b", "paik"),
 ]
 
 

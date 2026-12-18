@@ -253,6 +253,50 @@ EX["front_lever"] = dict(name="Front lever", props=["bar_high"], frames=[
     P(hip=(395, 405), t=178, hand=(300, 600), la=135, ka=130, fa=90),
     P(hip=(395, 405), t=178, hand=(300, 600), la=0, ka=0, fa=90)])
 
+# ---- lote 3: movilidad, estiramiento y agilidad (label: texto de la etiqueta; "ESTIRA" / "MOVILIZA")
+EX["balanceo_pierna"] = dict(name="Balanceo de pierna", label="MOVILIZA", props=["floor"], frames=[
+    P(hip=(298, 257), t=90, ank2=(300, 12), la=-122, ka=12, sa=-72, ea=70),
+    P(hip=(298, 257), t=86, ank2=(300, 12), la=-28, ka=8, sa=-72, ea=70)])
+
+EX["balanceo_brazos"] = dict(name="Balanceo de brazos", label="MOVILIZA", props=["floor"], frames=[
+    P(hip=(298, 250), t=90, ank=(300, 12), sa=-112, ea=8),
+    P(hip=(298, 250), t=90, ank=(300, 12), sa=-10, ea=8),
+    P(hip=(298, 250), t=92, ank=(300, 12), sa=96, ea=8)])
+
+EX["estocada_flexor"] = dict(name="Estocada baja (flexor de cadera)", label="ESTIRA", props=["floor"], frames=[
+    P(hip=(262, 140), t=90, ank=(400, 12), ank2=(118, 20), toe2=(86, 14), sa=-82, ea=25),
+    P(hip=(298, 120), t=97, ank=(400, 12), ank2=(118, 20), toe2=(86, 14), sa=94, ea=6)])
+
+EX["sentadilla_profunda"] = dict(name="Sentadilla profunda sostenida", label="ESTIRA", props=["floor"], frames=[
+    P(hip=(236, 80), t=62, ank=(300, 12), hand=(352, 150), fa=116),
+    P(hip=(226, 70), t=76, ank=(300, 12), hand=(340, 168), fa=114)])
+
+EX["pike_pie"] = dict(name="Flexión de tronco (pike) de pie", label="ESTIRA", props=["floor"], frames=[
+    P(hip=(298, 250), t=88, ank=(300, 12), hand=(312, 214)),
+    P(hip=(250, 238), t=-38, ank=(300, 12), hand=(346, 48))])
+
+EX["colgado"] = dict(name="Colgado de la barra", label="ESTIRA", props=["bar_high"], frames=[
+    P(hip=(298, 248), t=90, hand=(300, 600), la=-90, ka=6),
+    P(hip=(298, 254), t=91, hand=(300, 600), la=-88, ka=12)])
+
+EX["rodillas_altas"] = dict(name="Rodillas altas", props=["floor"], frames=[
+    P(hip=(298, 257), t=88, la=2, ka=98, la2=-90, ka2=4, sa=-128, ea=70, sa2=-40, ea2=80, fa=80, fa2=90),
+    P(hip=(298, 257), t=88, la=-90, ka=4, la2=2, ka2=98, sa=-40, ea=80, sa2=-128, ea2=70, fa=90, fa2=80)])
+
+EX["sentadilla_salto"] = dict(name="Sentadilla con salto", props=["floor"], frames=[
+    P(hip=(222, 135), t=58, ank=(300, 12), sa=-110, ea=10, fa=111),
+    P(hip=(298, 250), t=88, ank=(300, 12), sa=50, ea=10, fa=90),
+    P(hip=(300, 330), t=90, ank=(302, 88), sa=84, ea=8, fa=40)])
+
+EX["pogo"] = dict(name="Saltos de tobillo (pogo)", props=["floor"], frames=[
+    P(hip=(300, 257), t=90, ank=(300, 12), toe=(334, 12), sa=-80, ea=35),
+    P(hip=(300, 300), t=90, ank=(300, 58), toe=(322, 32), sa=-76, ea=35)])
+
+EX["zancada_salto"] = dict(name="Zancada con salto", props=["floor"], frames=[
+    P(hip=(268, 142), t=88, ank=(392, 12), ank2=(132, 26), fa=90, fa2=18, sa=-130, ea=60, sa2=-40, ea2=70),
+    P(hip=(272, 255), t=89, ank=(330, 62), ank2=(222, 62), fa=100, fa2=100, sa=-85, ea=65, sa2=-85, ea2=65),
+    P(hip=(268, 142), t=88, ank=(132, 26), ank2=(392, 12), fa=18, fa2=90, sa=-40, ea=70, sa2=-130, ea2=60)])
+
 EX["elev_laterales"] = dict(name="Elevaciones laterales", front=True, frames=[{}, {}])
 
 MUSCLES = {
@@ -266,6 +310,10 @@ MUSCLES = {
     "remo_invertido": ("back", "biceps"), "remo_barra": ("back", "biceps"), "jalon": ("back", "biceps"),
     "curl": ("biceps",), "ext_triceps": ("triceps",), "plancha": ("abs",), "hspu": ("delts", "triceps"),
     "muscle_up": ("back", "chest", "triceps"), "front_lever": ("back", "abs"), "elev_laterales": ("delts",),
+    "balanceo_pierna": ("hams", "glutes"), "balanceo_brazos": ("delts", "chest"), "estocada_flexor": ("quads",),
+    "sentadilla_profunda": ("glutes", "calves"), "pike_pie": ("hams", "calves"), "colgado": ("back",),
+    "rodillas_altas": ("quads", "calves"), "sentadilla_salto": ("quads", "glutes", "calves"),
+    "pogo": ("calves",), "zancada_salto": ("quads", "glutes"),
 }
 for _k, _m in MUSCLES.items():
     EX[_k]["muscles"] = _m
