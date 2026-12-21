@@ -194,7 +194,7 @@ def build_scene(sc):
         tl = text_layer(sc["title"], F_TITLE, FG, 96)
         L.append((tl, X0, y, 0.12)); y += tl.height + 60
         chart_y = y
-        chart_h = 620
+        chart_h = max(620, 200 * len(sc["bars"])) if t == "bars" else 620
         note = text_layer(sc["note"], F_SMALL, MUTED, 46)
         L.append((note, X0, chart_y + chart_h + 50, 0.9))
         anim = ("bars" if t == "bars" else "curve", sc, chart_y, chart_h)
@@ -310,11 +310,11 @@ def build_scene(sc):
         L.append((tl, X0, y, 0.12)); y += tl.height + 30
         sy = y
         L.append((text_layer(sc["body"], F_BODY, (210, 214, 222), 72), X0, sy + 300, 1.5))
-        def fx(im, t, sy=sy, val=sc["value"], dec=sc.get("dec", 0), unit=sc.get("unit", "")):
+        def fx(im, t, sy=sy, val=sc["value"], dec=sc.get("dec", 0), unit=sc.get("unit", ""), pre=sc.get("prefix", "")):
             g = ease((t - 0.2) / 1.3)
             if g <= 0: return
             d = ImageDraw.Draw(im)
-            txt = f"{val * g:.{dec}f}"
+            txt = f"{pre}{val * g:.{dec}f}"
             d.text((X0, sy), txt, font=F_STAT, fill=ACC)
             d.text((X0 + F_STAT.getlength(txt) + 20, sy + 150), unit, font=F_CARD, fill=FG)
         anim = ("fx", fx)
@@ -427,7 +427,7 @@ def draw_bars(d, sc, top, h, p):
         if wv > 28:
             d.rounded_rectangle([X0, by, X0 + wv, by + bh], radius=14, fill=fill)
         if g > 0.05:
-            s = ("+" if plus and val >= 0 else "") + f"{val * g:.{dec}f}{unit}"
+            s = ("+" if plus and val >= 0 else "") + f"{val * g:.{dec}f}{unit}".replace("-", "−")
             tw = F_NUM.getlength(s)
             tx = X0 + wv - tw - 24 if wv > tw + 60 else X0 + wv + 20
             col = BG if wv > tw + 60 else FG

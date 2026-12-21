@@ -35,6 +35,7 @@ def _kokoro():
 # ------------------------------------------------------------------------------------------ texto
 CITA = re.compile(r"\s*\(([^()]*\d{4}[^()]*)\)")
 PRONUNCIA = [  # palabras en inglés o símbolos → cómo debe sonar en español
+    (r"\bWim Hof\b", "Uim Jof"), (r"\bsprints?\b", "esprints"),
     (r"muscle[- ]ups?", "másel ap"), (r"front lever", "front líver"), (r"\bskills?\b", "skils"),
     (r"\bgym\b", "yim"), (r"\bmeta-análisis\b", "meta análisis"), (r"\bvs\.?\b", "contra"),
     (r"\bet al\.?", "y colaboradores"), (r"\bkg\b", "kilos"), (r"\bmin\b", "minutos"), (r"\b1RM\b", "una repetición máxima"),
