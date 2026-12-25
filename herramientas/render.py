@@ -461,6 +461,21 @@ def draw_curve(d, sc, top, h, p):
             for yy in range(int(y1), int(y0), 26):
                 d.line([bx, yy, bx, yy + 12], fill=FG, width=3)
             d.text((bx + 20, y1 + 110), "1.62 g/kg", font=F_NUM, fill=FG)
+    elif shp == "pausa":  # gris: entrenar sin parar; lima: pausa (zona sombreada) y recuperación rápida
+        a0, a1 = 0.35, 0.6
+        c = lambda u: 0.15 + 0.75 * math.log1p(5 * u) / math.log(6)
+        low = c(a0) - 0.14
+        def b(u):
+            if u < a0: return c(u)
+            if u < a1: return c(a0) + (low - c(a0)) * (u - a0) / (a1 - a0)
+            return c(u) - (c(u) - low) * math.exp(-(u - a1) / 0.07)
+        if g > a0:
+            bx0, bx1 = x0 + a0 * (x1 - x0), x0 + min(g, a1) * (x1 - x0)
+            d.rectangle([bx0, y1, bx1, y0 - 3], fill=(44, 48, 58))
+            d.text((bx0 + 18, y1 + 10), "PAUSA", font=F_SMALL, fill=FG)
+        Q = pts(c); P = pts(b)
+        if len(Q) > 1: d.line(Q, fill=(150, 158, 172), width=10, joint="curve")
+        if len(P) > 1: d.line(P, fill=ACC, width=10, joint="curve")
     elif shp == "dual":
         P = pts(lambda u: 0.35 + 0.6 * u)
         Q = pts(lambda u: 0.35 + 0.05 * u)

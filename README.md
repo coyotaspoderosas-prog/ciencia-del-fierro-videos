@@ -41,6 +41,9 @@ Tipos de video para alternar cada semana: explicativo de un estudio, mitos (5x `
   - Importante: todos los keyframes de un ejercicio deben llevar las MISMAS claves (`blend` solo interpola las
     claves del primer keyframe de cada tramo); si una clave falta en un keyframe, el movimiento salta.
 - `list`: si el nombre de un ejercicio choca con la dosis, el nombre se achica solo.
+- `curve`: formas `log`, `plateau`, `dual` y `pausa` (lote 4: línea gris = entrenar sin parar; línea lima = pausa
+  sombreada, caída y recuperación rápida). Son esquemas: usa `kicker` "ESQUEMA ILUSTRATIVO" y una `note` que lo diga.
+- `stat`: `prefix` opcional antes del número (p. ej. `"prefix": "30-"` con `value` 60 muestra "30-60").
 - Voz: `PRONUNCIA` incluye "foam roller", "PNF" y "pike".
 
 Serie "Rutina semanal por nivel": `guiones/niveles.py` → `niveles/` (programada en Buffer, un nivel por domingo).
